@@ -14,13 +14,207 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      game_events: {
+        Row: {
+          created_at: string
+          data: Json | null
+          event_type: string
+          game_id: string
+          id: string
+          message: string
+          player_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          data?: Json | null
+          event_type: string
+          game_id: string
+          id?: string
+          message: string
+          player_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          data?: Json | null
+          event_type?: string
+          game_id?: string
+          id?: string
+          message?: string
+          player_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_events_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "game_events_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "game_players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      game_players: {
+        Row: {
+          created_at: string
+          game_id: string
+          id: string
+          last_position_at: string | null
+          latitude: number | null
+          longitude: number | null
+          player_name: string
+          role: string | null
+          session_id: string
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          game_id: string
+          id?: string
+          last_position_at?: string | null
+          latitude?: number | null
+          longitude?: number | null
+          player_name: string
+          role?: string | null
+          session_id: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          game_id?: string
+          id?: string
+          last_position_at?: string | null
+          latitude?: number | null
+          longitude?: number | null
+          player_name?: string
+          role?: string | null
+          session_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_players_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      games: {
+        Row: {
+          code: string
+          created_at: string
+          duration_minutes: number
+          ends_at: string | null
+          host_id: string
+          id: string
+          started_at: string | null
+          status: string
+          winner_id: string | null
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          duration_minutes?: number
+          ends_at?: string | null
+          host_id: string
+          id?: string
+          started_at?: string | null
+          status?: string
+          winner_id?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          duration_minutes?: number
+          ends_at?: string | null
+          host_id?: string
+          id?: string
+          started_at?: string | null
+          status?: string
+          winner_id?: string | null
+        }
+        Relationships: []
+      }
+      traps: {
+        Row: {
+          created_at: string
+          expires_at: string
+          game_id: string
+          id: string
+          is_active: boolean
+          latitude: number
+          longitude: number
+          player_id: string
+          radius_meters: number
+          trap_type: string
+          triggered_at: string | null
+          triggered_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          game_id: string
+          id?: string
+          is_active?: boolean
+          latitude: number
+          longitude: number
+          player_id: string
+          radius_meters?: number
+          trap_type: string
+          triggered_at?: string | null
+          triggered_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          game_id?: string
+          id?: string
+          is_active?: boolean
+          latitude?: number
+          longitude?: number
+          player_id?: string
+          radius_meters?: number
+          trap_type?: string
+          triggered_at?: string | null
+          triggered_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "traps_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "traps_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "game_players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "traps_triggered_by_fkey"
+            columns: ["triggered_by"]
+            isOneToOne: false
+            referencedRelation: "game_players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      generate_game_code: { Args: never; Returns: string }
     }
     Enums: {
       [_ in never]: never
