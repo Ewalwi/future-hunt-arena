@@ -127,13 +127,13 @@ const Index = () => {
               transition={{ duration: 0.8, ease: "easeOut" }}
               className="text-center mb-12"
             >
-              <motion.div 
-                className="inline-flex items-center justify-center w-24 h-24 rounded-full bg-primary/10 border-2 border-primary mb-6 neon-border"
+              <motion.img 
+                className="inline-flex items-center justify-center w-56 h-56 mb-4"
                 animate={{ rotate: [0, 5, -5, 0] }}
                 transition={{ duration: 4, repeat: Infinity }}
+                src="/logo.png"
               >
-                <Crosshair className="w-12 h-12 text-primary" />
-              </motion.div>
+              </motion.img>
               
               <h1 className="font-display text-5xl md:text-7xl tracking-wider mb-2">
                 <span className="text-gradient-neon">MANHUNT</span>
