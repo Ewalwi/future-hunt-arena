@@ -1,26 +1,87 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Crosshair, Users, Zap, MapPin, ChevronRight, Plus, LogIn } from "lucide-react";
+import { Crosshair, Users, Zap, MapPin, ChevronRight, Plus, LogIn, User, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import GameLobby from "@/components/GameLobby";
-import GameDashboard from "@/components/GameDashboard";
+import LiveGame from "@/components/LiveGame";
+import { useMultiplayer } from "@/hooks/useMultiplayer";
+import { toast } from "sonner";
 
-type GameState = 'menu' | 'lobby' | 'playing';
+type GameState = 'menu' | 'create' | 'join' | 'lobby' | 'playing';
 
 const Index = () => {
   const [gameState, setGameState] = useState<GameState>('menu');
-  const [playerRole, setPlayerRole] = useState<'hunter' | 'prey'>('hunter');
+  const [playerName, setPlayerName] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  const [copied, setCopied] = useState(false);
 
-  const mockPlayers = [
-    { id: '1', name: 'SHADOW_X', role: 'waiting' as const, status: 'online' as const },
-    { id: '2', name: 'CYBER_GHOST', role: 'waiting' as const, status: 'online' as const },
-    { id: '3', name: 'NEON_HUNTER', role: 'waiting' as const, status: 'online' as const },
-  ];
+  const multiplayer = useMultiplayer();
+  const { game, players, currentPlayer, isHost, createGame, joinGame, startGame, leaveGame, loading, error } = multiplayer;
 
-  const handleStartGame = () => {
-    setPlayerRole(Math.random() > 0.5 ? 'hunter' : 'prey');
-    setGameState('playing');
+  const handleCreateGame = async () => {
+    if (!playerName.trim()) {
+      toast.error('Entrez votre nom de joueur');
+      return;
+    }
+    const code = await createGame(playerName.trim());
+    if (code) {
+      setGameState('lobby');
+      toast.success(`Partie créée ! Code: ${code}`);
+    }
   };
+
+  const handleJoinGame = async () => {
+    if (!playerName.trim()) {
+      toast.error('Entrez votre nom de joueur');
+      return;
+    }
+    if (!joinCode.trim()) {
+      toast.error('Entrez le code de la partie');
+      return;
+    }
+    const success = await joinGame(joinCode.trim(), playerName.trim());
+    if (success) {
+      setGameState('lobby');
+      toast.success('Vous avez rejoint la partie !');
+    } else {
+      toast.error(error || 'Partie non trouvée');
+    }
+  };
+
+  const handleStartGame = async () => {
+    const success = await startGame();
+    if (success) {
+      setGameState('playing');
+    }
+  };
+
+  const handleLeaveGame = async () => {
+    await leaveGame();
+    setGameState('menu');
+  };
+
+  const copyCode = () => {
+    if (game?.code) {
+      navigator.clipboard.writeText(game.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+      toast.success('Code copié !');
+    }
+  };
+
+  // Auto transition to playing when game starts
+  if (game?.status === 'playing' && gameState === 'lobby') {
+    setGameState('playing');
+  }
+
+  // Map players for lobby
+  const lobbyPlayers = players.map(p => ({
+    id: p.id,
+    name: p.player_name,
+    role: p.role as 'hunter' | 'prey' | 'waiting',
+    status: p.status === 'alive' ? 'online' as const : p.status === 'eliminated' ? 'eliminated' as const : 'winner' as const,
+  }));
 
   return (
     <div className="min-h-screen relative overflow-hidden">
@@ -104,7 +165,7 @@ const Index = () => {
                 variant="neon" 
                 size="xl" 
                 className="w-full group"
-                onClick={() => setGameState('lobby')}
+                onClick={() => setGameState('create')}
               >
                 <Plus className="w-5 h-5 mr-2" />
                 CRÉER UNE PARTIE
@@ -115,7 +176,7 @@ const Index = () => {
                 variant="cyber" 
                 size="xl" 
                 className="w-full group"
-                onClick={() => setGameState('lobby')}
+                onClick={() => setGameState('join')}
               >
                 <LogIn className="w-5 h-5 mr-2" />
                 REJOINDRE
@@ -132,8 +193,8 @@ const Index = () => {
             >
               {[
                 { icon: Users, label: 'MULTIJOUEUR', desc: '2-8 joueurs' },
-                { icon: MapPin, label: 'GPS EN TEMPS RÉEL', desc: 'Tracking précis' },
-                { icon: Zap, label: 'CAPACITÉS', desc: 'Pouvoirs uniques' },
+                { icon: MapPin, label: 'GPS TEMPS RÉEL', desc: 'Tracking précis' },
+                { icon: Zap, label: 'PIÈGES', desc: 'Trolls & capacités' },
               ].map((feature, index) => (
                 <motion.div
                   key={feature.label}
@@ -158,12 +219,83 @@ const Index = () => {
               transition={{ delay: 1.2 }}
               className="absolute bottom-6 left-1/2 -translate-x-1/2 font-mono text-xs text-muted-foreground"
             >
-              v2.0.47 // SYSTÈME OPÉRATIONNEL
+              v2.1.0 // MULTIJOUEUR ACTIVÉ
             </motion.div>
           </motion.div>
         )}
 
-        {gameState === 'lobby' && (
+        {(gameState === 'create' || gameState === 'join') && (
+          <motion.div
+            key="form"
+            initial={{ opacity: 0, x: 100 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -100 }}
+            className="relative z-10 min-h-screen flex flex-col items-center justify-center p-6"
+          >
+            <div className="w-full max-w-sm space-y-6">
+              <Button
+                variant="ghost"
+                onClick={() => setGameState('menu')}
+              >
+                ← RETOUR
+              </Button>
+              
+              <div className="text-center mb-8">
+                <h2 className="font-display text-3xl text-foreground tracking-wide mb-2">
+                  {gameState === 'create' ? 'CRÉER' : 'REJOINDRE'}
+                </h2>
+                <p className="text-sm text-muted-foreground font-mono">
+                  {gameState === 'create' ? 'Configurez votre partie' : 'Entrez le code de la partie'}
+                </p>
+              </div>
+              
+              <div className="space-y-4">
+                <div>
+                  <label className="text-xs text-muted-foreground font-mono mb-2 block">
+                    VOTRE NOM
+                  </label>
+                  <div className="relative">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <Input
+                      value={playerName}
+                      onChange={(e) => setPlayerName(e.target.value.toUpperCase())}
+                      placeholder="SHADOW_X"
+                      className="pl-10 bg-card/50 border-primary/30 focus:border-primary font-mono uppercase"
+                      maxLength={20}
+                    />
+                  </div>
+                </div>
+                
+                {gameState === 'join' && (
+                  <div>
+                    <label className="text-xs text-muted-foreground font-mono mb-2 block">
+                      CODE PARTIE
+                    </label>
+                    <Input
+                      value={joinCode}
+                      onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                      placeholder="ABC123"
+                      className="bg-card/50 border-primary/30 focus:border-primary font-mono text-center text-2xl tracking-widest uppercase"
+                      maxLength={6}
+                    />
+                  </div>
+                )}
+                
+                <Button
+                  variant="neon"
+                  size="xl"
+                  className="w-full"
+                  onClick={gameState === 'create' ? handleCreateGame : handleJoinGame}
+                  disabled={loading}
+                >
+                  {loading ? 'CHARGEMENT...' : gameState === 'create' ? 'CRÉER LA PARTIE' : 'REJOINDRE'}
+                </Button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {gameState === 'lobby' && game && (
           <motion.div
             key="lobby"
             initial={{ opacity: 0, x: 100 }}
@@ -175,16 +307,32 @@ const Index = () => {
               <Button
                 variant="ghost"
                 className="mb-6"
-                onClick={() => setGameState('menu')}
+                onClick={handleLeaveGame}
               >
-                ← RETOUR
+                ← QUITTER
               </Button>
               
+              {/* Game code display */}
+              <div className="text-center mb-6 p-4 bg-card/50 rounded-xl border border-primary/30">
+                <div className="text-xs text-muted-foreground font-mono mb-2">CODE PARTIE</div>
+                <div className="flex items-center justify-center gap-3">
+                  <span className="font-display text-4xl text-primary tracking-widest neon-text">
+                    {game.code}
+                  </span>
+                  <Button variant="ghost" size="icon" onClick={copyCode}>
+                    {copied ? <Check className="w-5 h-5 text-neon-green" /> : <Copy className="w-5 h-5" />}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground font-mono mt-2">
+                  Partagez ce code avec vos amis
+                </p>
+              </div>
+              
               <GameLobby
-                players={mockPlayers}
-                gameCode="XK7-P9M"
+                players={lobbyPlayers}
+                gameCode={game.code}
                 onStartGame={handleStartGame}
-                isHost
+                isHost={isHost}
               />
             </div>
           </motion.div>
@@ -198,27 +346,7 @@ const Index = () => {
             exit={{ opacity: 0 }}
             className="relative z-10"
           >
-            <GameDashboard
-              role={playerRole}
-              target={{
-                name: playerRole === 'hunter' ? 'CYBER_GHOST' : 'SHADOW_X',
-                distance: 234,
-                direction: 45,
-              }}
-              timeRemaining={1800}
-              onUseAbility={() => console.log('Ability used')}
-            />
-            
-            {/* Back button for demo */}
-            <div className="fixed top-4 left-4 z-50">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setGameState('menu')}
-              >
-                ← QUITTER
-              </Button>
-            </div>
+            <LiveGame onExit={handleLeaveGame} />
           </motion.div>
         )}
       </AnimatePresence>
