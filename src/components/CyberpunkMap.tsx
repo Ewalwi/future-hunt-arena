@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { useEffect, useRef, useState } from "react";
 
 interface MapPlayer {
   id: string;
   name: string;
   latitude: number;
   longitude: number;
-  role: 'hunter' | 'prey' | 'waiting';
+  role: "hunter" | "prey" | "waiting";
   isCurrentPlayer?: boolean;
 }
 
@@ -25,22 +25,25 @@ interface CyberpunkMapProps {
   currentPosition?: { latitude: number; longitude: number };
   onMapClick?: (lat: number, lng: number) => void;
   showAllPlayers?: boolean;
-  currentPlayerRole?: 'hunter' | 'prey';
+  currentPlayerRole?: "hunter" | "prey";
 }
 
 // Custom cyberpunk styled icons
-const createCustomIcon = (role: 'hunter' | 'prey' | 'waiting', isCurrentPlayer: boolean) => {
+const createCustomIcon = (
+  role: "hunter" | "prey" | "waiting",
+  isCurrentPlayer: boolean
+) => {
   const colors = {
-    hunter: { primary: '#ff3366', glow: 'rgba(255,51,102,0.5)' },
-    prey: { primary: '#00ff88', glow: 'rgba(0,255,136,0.5)' },
-    waiting: { primary: '#00d4ff', glow: 'rgba(0,212,255,0.5)' },
+    hunter: { primary: "#ff3366", glow: "rgba(255,51,102,0.5)" },
+    prey: { primary: "#00ff88", glow: "rgba(0,255,136,0.5)" },
+    waiting: { primary: "#00d4ff", glow: "rgba(0,212,255,0.5)" },
   };
 
   const color = colors[role];
   const size = isCurrentPlayer ? 20 : 14;
 
   return L.divIcon({
-    className: 'custom-marker',
+    className: "custom-marker",
     html: `
       <div style="
         width: ${size}px;
@@ -65,15 +68,15 @@ const createCustomIcon = (role: 'hunter' | 'prey' | 'waiting', isCurrentPlayer: 
 
 const createTrapIcon = (trapType: string) => {
   const icons: Record<string, string> = {
-    fake_position: '👻',
-    radar_jam: '📡',
-    decoy: '🎯',
-    speed_boost: '⚡',
-    invisibility: '🌫️',
+    fake_position: "👻",
+    radar_jam: "📡",
+    decoy: "🎯",
+    speed_boost: "⚡",
+    invisibility: "🌫️",
   };
 
   return L.divIcon({
-    className: 'trap-marker',
+    className: "trap-marker",
     html: `
       <div style="
         width: 30px;
@@ -87,7 +90,7 @@ const createTrapIcon = (trapType: string) => {
         font-size: 16px;
         box-shadow: 0 0 20px rgba(255,0,255,0.5);
         animation: trapPulse 1.5s infinite;
-      ">${icons[trapType] || '⚠️'}</div>
+      ">${icons[trapType] || "⚠️"}</div>
       <style>
         @keyframes trapPulse {
           0%, 100% { box-shadow: 0 0 20px rgba(255,0,255,0.5); }
@@ -100,13 +103,13 @@ const createTrapIcon = (trapType: string) => {
   });
 };
 
-const CyberpunkMap = ({ 
-  players, 
-  traps = [], 
-  currentPosition, 
+const CyberpunkMap = ({
+  players,
+  traps = [],
+  currentPosition,
   onMapClick,
   showAllPlayers = false,
-  currentPlayerRole
+  currentPlayerRole,
 }: CyberpunkMapProps) => {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -118,7 +121,7 @@ const CyberpunkMap = ({
   useEffect(() => {
     if (!mapRef.current || mapInstanceRef.current) return;
 
-    const defaultCenter: L.LatLngExpression = currentPosition 
+    const defaultCenter: L.LatLngExpression = currentPosition
       ? [currentPosition.latitude, currentPosition.longitude]
       : [48.8566, 2.3522]; // Paris default
 
@@ -129,18 +132,21 @@ const CyberpunkMap = ({
     });
 
     // Cyberpunk dark map style
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; <a href="https://carto.com/">CARTO</a>',
-      subdomains: 'abcd',
-      maxZoom: 19,
-    }).addTo(map);
+    L.tileLayer(
+      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+      {
+        attribution: '&copy; <a href="https://carto.com/">CARTO</a>',
+        subdomains: "abcd",
+        maxZoom: 19,
+      }
+    ).addTo(map);
 
     // Add zoom control
-    L.control.zoom({ position: 'topright' }).addTo(map);
+    L.control.zoom({ position: "topright" }).addTo(map);
 
     // Click handler
     if (onMapClick) {
-      map.on('click', (e) => {
+      map.on("click", (e) => {
         onMapClick(e.latlng.lat, e.latlng.lng);
       });
     }
@@ -152,13 +158,30 @@ const CyberpunkMap = ({
       map.remove();
       mapInstanceRef.current = null;
     };
-  }, []);
+  }, [currentPosition, onMapClick]);
 
   // Center map on current position
   useEffect(() => {
-    if (!mapInstanceRef.current || !currentPosition) return;
-    mapInstanceRef.current.setView([currentPosition.latitude, currentPosition.longitude], 16);
-  }, [currentPosition?.latitude, currentPosition?.longitude]);
+    const map = mapInstanceRef.current;
+    if (!map || !isReady || !currentPosition) return;
+    try {
+      // Ensure map layout is up to date before panning — prevents leaflet internal errors
+      map.invalidateSize(false);
+      map.setView([currentPosition.latitude, currentPosition.longitude], 16, {
+        animate: true,
+      });
+    } catch (e) {
+      console.warn(
+        "CyberpunkMap: setView failed (map may not be ready yet)",
+        e
+      );
+    }
+  }, [
+    currentPosition?.latitude,
+    currentPosition?.longitude,
+    currentPosition,
+    isReady,
+  ]);
 
   // Update player markers
   useEffect(() => {
@@ -169,13 +192,17 @@ const CyberpunkMap = ({
 
     players.forEach((player) => {
       if (player.latitude === null || player.longitude === null) return;
-      
+
       // Filter visibility based on role
       if (!showAllPlayers && currentPlayerRole) {
         // Prey can only see themselves
-        if (currentPlayerRole === 'prey' && !player.isCurrentPlayer) return;
+        if (currentPlayerRole === "prey" && !player.isCurrentPlayer) return;
         // Hunters can see other hunters but prey only if close
-        if (currentPlayerRole === 'hunter' && player.role === 'prey' && !player.isCurrentPlayer) {
+        if (
+          currentPlayerRole === "hunter" &&
+          player.role === "prey" &&
+          !player.isCurrentPlayer
+        ) {
           // Could add distance-based visibility here
         }
       }
@@ -190,7 +217,8 @@ const CyberpunkMap = ({
         const newMarker = L.marker(position, {
           icon: createCustomIcon(player.role, player.isCurrentPlayer || false),
         })
-          .bindPopup(`
+          .bindPopup(
+            `
             <div style="
               background: #0a0a1a;
               color: #00d4ff;
@@ -199,12 +227,27 @@ const CyberpunkMap = ({
               font-family: 'Share Tech Mono', monospace;
               border: 1px solid #00d4ff;
             ">
-              <div style="font-weight: bold; margin-bottom: 5px;">${player.name}</div>
-              <div style="font-size: 12px; color: ${player.role === 'hunter' ? '#ff3366' : player.role === 'prey' ? '#00ff88' : '#00d4ff'};">
-                ${player.role === 'hunter' ? '🎯 CHASSEUR' : player.role === 'prey' ? '👁️ PROIE' : '⏳ EN ATTENTE'}
+              <div style="font-weight: bold; margin-bottom: 5px;">${
+                player.name
+              }</div>
+              <div style="font-size: 12px; color: ${
+                player.role === "hunter"
+                  ? "#ff3366"
+                  : player.role === "prey"
+                  ? "#00ff88"
+                  : "#00d4ff"
+              };">
+                ${
+                  player.role === "hunter"
+                    ? "🎯 CHASSEUR"
+                    : player.role === "prey"
+                    ? "👁️ PROIE"
+                    : "⏳ EN ATTENTE"
+                }
               </div>
             </div>
-          `)
+          `
+          )
           .addTo(map);
 
         markersRef.current.set(player.id, newMarker);
@@ -238,14 +281,13 @@ const CyberpunkMap = ({
       } else {
         const newMarker = L.marker(position, {
           icon: createTrapIcon(trap.trap_type),
-        })
-          .addTo(map);
+        }).addTo(map);
 
         // Add radius circle
         L.circle(position, {
           radius: trap.radius_meters,
-          color: '#ff00ff',
-          fillColor: '#ff00ff',
+          color: "#ff00ff",
+          fillColor: "#ff00ff",
           fillOpacity: 0.1,
           weight: 1,
         }).addTo(map);
@@ -267,22 +309,22 @@ const CyberpunkMap = ({
   return (
     <div className="relative w-full h-full rounded-xl overflow-hidden border-2 border-primary/30 neon-border">
       <div ref={mapRef} className="w-full h-full" />
-      
+
       {/* Overlay effects */}
       <div className="absolute inset-0 pointer-events-none">
         {/* Scanlines */}
         <div className="absolute inset-0 scanline opacity-30" />
-        
+
         {/* Vignette */}
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-background/50" />
-        
+
         {/* Corner decorations */}
         <div className="absolute top-2 left-2 w-8 h-8 border-t-2 border-l-2 border-primary" />
         <div className="absolute top-2 right-2 w-8 h-8 border-t-2 border-r-2 border-primary" />
         <div className="absolute bottom-2 left-2 w-8 h-8 border-b-2 border-l-2 border-secondary" />
         <div className="absolute bottom-2 right-2 w-8 h-8 border-b-2 border-r-2 border-secondary" />
       </div>
-      
+
       {/* Status bar */}
       <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-card/80 backdrop-blur-sm px-4 py-2 rounded-lg border border-primary/50">
         <div className="text-xs font-mono text-primary flex items-center gap-2">

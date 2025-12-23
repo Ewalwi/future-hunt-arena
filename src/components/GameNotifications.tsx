@@ -1,10 +1,10 @@
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { AlertTriangle, Bell, Shield, Target, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Bell, X, AlertTriangle, Target, Shield, Zap } from "lucide-react";
 
 interface GameNotification {
   id: string;
-  type: 'danger' | 'info' | 'success' | 'warning';
+  type: "danger" | "info" | "success" | "warning";
   title: string;
   message: string;
   timestamp: Date;
@@ -15,47 +15,50 @@ interface GameNotificationsProps {
   onDismiss: (id: string) => void;
 }
 
-const getNotificationConfig = (type: GameNotification['type']) => {
+const getNotificationConfig = (type: GameNotification["type"]) => {
   switch (type) {
-    case 'danger':
+    case "danger":
       return {
         icon: AlertTriangle,
-        bgClass: 'bg-destructive/20 border-destructive',
-        iconClass: 'text-destructive',
-        glowClass: 'shadow-[0_0_20px_hsl(0_100%_55%_/_0.4)]',
+        bgClass: "bg-destructive/20 border-destructive",
+        iconClass: "text-destructive",
+        glowClass: "shadow-[0_0_20px_hsl(0_100%_55%_/_0.4)]",
       };
-    case 'success':
+    case "success":
       return {
         icon: Shield,
-        bgClass: 'bg-neon-green/20 border-neon-green',
-        iconClass: 'text-neon-green',
-        glowClass: 'shadow-[0_0_20px_hsl(150_100%_45%_/_0.4)]',
+        bgClass: "bg-neon-green/20 border-neon-green",
+        iconClass: "text-neon-green",
+        glowClass: "shadow-[0_0_20px_hsl(150_100%_45%_/_0.4)]",
       };
-    case 'warning':
+    case "warning":
       return {
         icon: Target,
-        bgClass: 'bg-neon-yellow/20 border-neon-yellow',
-        iconClass: 'text-neon-yellow',
-        glowClass: 'shadow-[0_0_20px_hsl(45_100%_50%_/_0.4)]',
+        bgClass: "bg-neon-yellow/20 border-neon-yellow",
+        iconClass: "text-neon-yellow",
+        glowClass: "shadow-[0_0_20px_hsl(45_100%_50%_/_0.4)]",
       };
     default:
       return {
         icon: Bell,
-        bgClass: 'bg-primary/20 border-primary',
-        iconClass: 'text-primary',
-        glowClass: 'shadow-[0_0_20px_hsl(180_100%_50%_/_0.4)]',
+        bgClass: "bg-primary/20 border-primary",
+        iconClass: "text-primary",
+        glowClass: "shadow-[0_0_20px_hsl(180_100%_50%_/_0.4)]",
       };
   }
 };
 
-const GameNotifications = ({ notifications, onDismiss }: GameNotificationsProps) => {
+const GameNotifications = ({
+  notifications,
+  onDismiss,
+}: GameNotificationsProps) => {
   return (
     <div className="fixed top-4 right-4 z-50 space-y-2 max-w-sm">
       <AnimatePresence mode="popLayout">
         {notifications.map((notification) => {
           const config = getNotificationConfig(notification.type);
           const Icon = config.icon;
-          
+
           return (
             <motion.div
               key={notification.id}
@@ -70,12 +73,14 @@ const GameNotifications = ({ notifications, onDismiss }: GameNotificationsProps)
               >
                 <X className="w-4 h-4" />
               </button>
-              
+
               <div className="flex items-start gap-3 pr-6">
-                <div className={`p-2 rounded-lg bg-background/50 ${config.iconClass}`}>
+                <div
+                  className={`p-2 rounded-lg bg-background/50 ${config.iconClass}`}
+                >
                   <Icon className="w-5 h-5" />
                 </div>
-                
+
                 <div className="flex-1">
                   <div className="font-display text-sm text-foreground tracking-wide">
                     {notification.title}
@@ -85,13 +90,13 @@ const GameNotifications = ({ notifications, onDismiss }: GameNotificationsProps)
                   </div>
                 </div>
               </div>
-              
+
               {/* Progress bar for auto-dismiss */}
               <motion.div
                 className="absolute bottom-0 left-0 h-1 bg-primary/50 rounded-b-lg"
-                initial={{ width: '100%' }}
+                initial={{ width: "100%" }}
                 animate={{ width: 0 }}
-                transition={{ duration: 5, ease: 'linear' }}
+                transition={{ duration: 5, ease: "linear" }}
                 onAnimationComplete={() => onDismiss(notification.id)}
               />
             </motion.div>
@@ -107,26 +112,46 @@ export const useGameNotifications = () => {
   const [notifications, setNotifications] = useState<GameNotification[]>([]);
 
   const addNotification = (
-    type: GameNotification['type'],
+    type: GameNotification["type"],
     title: string,
     message: string
   ) => {
-    const id = crypto.randomUUID();
-    setNotifications(prev => [...prev, { id, type, title, message, timestamp: new Date() }]);
-    
-    // Request browser notification permission
-    if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(title, { body: message, icon: '/favicon.ico' });
-    }
+    // deduplicate: don't add if same title+message exists in the last 5s
+    const now = Date.now();
+    setNotifications((prev) => {
+      const recentSame = prev.find(
+        (n) =>
+          n.title === title &&
+          n.message === message &&
+          now - n.timestamp.getTime() < 5000
+      );
+      if (recentSame) return prev;
+      const id = crypto.randomUUID();
+      const next = [
+        ...prev,
+        { id, type, title, message, timestamp: new Date() },
+      ];
+
+      // Request browser notification permission (best-effort)
+      try {
+        if ("Notification" in window && Notification.permission === "granted") {
+          new Notification(title, { body: message, icon: "/favicon.ico" });
+        }
+      } catch (e) {
+        /* ignore */
+      }
+
+      return next;
+    });
   };
 
   const dismissNotification = (id: string) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
   };
 
   // Request notification permission on mount
   useEffect(() => {
-    if ('Notification' in window && Notification.permission === 'default') {
+    if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission();
     }
   }, []);

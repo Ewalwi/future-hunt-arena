@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from "react";
 
 interface GeolocationState {
   latitude: number | null;
@@ -19,19 +19,21 @@ export const useGeolocation = (enableHighAccuracy = true) => {
     speed: null,
     error: null,
     isTracking: false,
+    permissionState: "unknown",
   });
 
   const [watchId, setWatchId] = useState<number | null>(null);
 
   const startTracking = useCallback(() => {
     if (!navigator.geolocation) {
-      setState(prev => ({ ...prev, error: 'Géolocalisation non supportée' }));
+      setState((prev) => ({ ...prev, error: "Géolocalisation non supportée" }));
       return;
     }
 
     const id = navigator.geolocation.watchPosition(
       (position) => {
-        setState({
+        setState((prev) => ({
+          ...prev,
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           accuracy: position.coords.accuracy,
@@ -39,22 +41,32 @@ export const useGeolocation = (enableHighAccuracy = true) => {
           speed: position.coords.speed,
           error: null,
           isTracking: true,
-        });
+          permissionState: "granted",
+        }));
       },
       (error) => {
-        let errorMessage = 'Erreur de géolocalisation';
+        let errorMessage = "Erreur de géolocalisation";
+        let permState: GeolocationState["permissionState"] = "denied";
         switch (error.code) {
           case error.PERMISSION_DENIED:
-            errorMessage = 'Permission de géolocalisation refusée';
+            errorMessage = "Permission de géolocalisation refusée";
+            permState = "denied";
             break;
           case error.POSITION_UNAVAILABLE:
-            errorMessage = 'Position indisponible';
+            errorMessage = "Position indisponible";
+            permState = "denied";
             break;
           case error.TIMEOUT:
-            errorMessage = 'Timeout de géolocalisation';
+            errorMessage = "Timeout de géolocalisation";
+            permState = "denied";
             break;
         }
-        setState(prev => ({ ...prev, error: errorMessage, isTracking: false }));
+        setState((prev) => ({
+          ...prev,
+          error: errorMessage,
+          isTracking: false,
+          permissionState: permState,
+        }));
       },
       {
         enableHighAccuracy,
@@ -64,14 +76,75 @@ export const useGeolocation = (enableHighAccuracy = true) => {
     );
 
     setWatchId(id);
-    setState(prev => ({ ...prev, isTracking: true }));
+    setState((prev) => ({ ...prev, isTracking: true }));
   }, [enableHighAccuracy]);
+
+  // Explicitly request permission by calling getCurrentPosition once (helps trigger prompt in some browsers)
+  const requestPermission = useCallback(async () => {
+    if (!navigator.geolocation) {
+      setState((prev) => ({ ...prev, error: "Géolocalisation non supportée" }));
+      return "unsupported" as const;
+    }
+
+    try {
+      // Check permissions API if available
+      if (
+        (navigator as any).permissions &&
+        (navigator as any).permissions.query
+      ) {
+        const status = await (navigator as any).permissions.query({
+          name: "geolocation",
+        });
+        setState((prev) => ({ ...prev, permissionState: status.state }));
+        if (status.state === "granted") {
+          startTracking();
+          return status.state as GeolocationState["permissionState"];
+        }
+      }
+
+      // This will trigger the permission prompt in many browsers
+      await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            setState((prev) => ({
+              ...prev,
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+              accuracy: pos.coords.accuracy,
+              heading: pos.coords.heading,
+              speed: pos.coords.speed,
+              error: null,
+              isTracking: true,
+              permissionState: "granted",
+            }));
+            // start a watch after successful permission
+            startTracking();
+            resolve(null);
+          },
+          (err) => {
+            setState((prev) => ({
+              ...prev,
+              error: "Permission refusée ou erreur",
+              isTracking: false,
+              permissionState: "denied",
+            }));
+            reject(err);
+          },
+          { enableHighAccuracy }
+        );
+      });
+
+      return "granted" as const;
+    } catch (e) {
+      return "denied" as const;
+    }
+  }, [enableHighAccuracy, startTracking]);
 
   const stopTracking = useCallback(() => {
     if (watchId !== null) {
       navigator.geolocation.clearWatch(watchId);
       setWatchId(null);
-      setState(prev => ({ ...prev, isTracking: false }));
+      setState((prev) => ({ ...prev, isTracking: false }));
     }
   }, [watchId]);
 
@@ -83,7 +156,7 @@ export const useGeolocation = (enableHighAccuracy = true) => {
     };
   }, [watchId]);
 
-  return { ...state, startTracking, stopTracking };
+  return { ...state, startTracking, stopTracking, requestPermission };
 };
 
 // Calculer la distance entre deux points GPS (formule Haversine)

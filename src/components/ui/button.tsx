@@ -1,6 +1,6 @@
-import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
+import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -17,18 +17,14 @@ const buttonVariants = cva(
           "border-2 border-primary bg-transparent text-primary hover:bg-primary/10 shadow-[0_0_20px_hsl(180_100%_50%_/_0.3)]",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80 shadow-[0_0_20px_hsl(300_100%_60%_/_0.3)]",
-        ghost: 
-          "text-foreground hover:bg-primary/10 hover:text-primary",
-        link: 
-          "text-primary underline-offset-4 hover:underline",
+        ghost: "text-foreground hover:bg-primary/10 hover:text-primary",
+        link: "text-primary underline-offset-4 hover:underline",
         cyber:
           "bg-gradient-to-r from-primary/20 to-secondary/20 border border-primary/50 text-foreground hover:from-primary/30 hover:to-secondary/30 hover:border-primary backdrop-blur-sm",
-        neon:
-          "bg-transparent border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground shadow-[0_0_20px_hsl(180_100%_50%_/_0.5)] hover:shadow-[0_0_30px_hsl(180_100%_50%_/_0.8)]",
+        neon: "bg-transparent border-2 border-primary text-primary hover:bg-primary hover:text-primary-foreground shadow-[0_0_20px_hsl(180_100%_50%_/_0.5)] hover:shadow-[0_0_30px_hsl(180_100%_50%_/_0.8)]",
         hunter:
           "bg-[hsl(0_100%_55%_/_0.2)] border-2 border-[hsl(0_100%_55%)] text-[hsl(0_100%_55%)] hover:bg-[hsl(0_100%_55%)] hover:text-background",
-        prey:
-          "bg-[hsl(150_100%_45%_/_0.2)] border-2 border-[hsl(150_100%_45%)] text-[hsl(150_100%_45%)] hover:bg-[hsl(150_100%_45%)] hover:text-background",
+        prey: "bg-[hsl(150_100%_45%_/_0.2)] border-2 border-[hsl(150_100%_45%)] text-[hsl(150_100%_45%)] hover:bg-[hsl(150_100%_45%)] hover:text-background",
       },
       size: {
         default: "h-10 px-6 py-2",
@@ -51,10 +47,34 @@ export interface ButtonProps
   asChild?: boolean;
 }
 
+import { useClickSound } from "@/hooks/useClickSound";
+
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
-    return <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />;
+
+    // Play a short futuristic click sound on each button press
+    const { playType } = useClickSound();
+
+    const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+      try {
+        // fire-and-forget
+        playType("click");
+      } catch (e) {
+        /* ignore */
+      }
+      // forward original onClick
+      if (typeof props.onClick === "function") props.onClick(e);
+    };
+
+    return (
+      <Comp
+        className={cn(buttonVariants({ variant, size, className }))}
+        ref={ref}
+        {...props}
+        onClick={handleClick}
+      />
+    );
   }
 );
 Button.displayName = "Button";

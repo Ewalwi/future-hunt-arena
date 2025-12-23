@@ -1,64 +1,119 @@
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Crosshair, Users, Zap, MapPin, ChevronRight, Plus, LogIn, User, Copy, Check } from "lucide-react";
+import GameLobby from "@/components/GameLobby";
+import GameSettingsDialog, {
+  GameSettings,
+} from "@/components/GameSettingsDialog";
+import LiveGame from "@/components/LiveGame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import GameLobby from "@/components/GameLobby";
-import LiveGame from "@/components/LiveGame";
+import { useClickSound } from "@/hooks/useClickSound";
 import { useMultiplayer } from "@/hooks/useMultiplayer";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  LogIn,
+  MapPin,
+  Plus,
+  User,
+  Users,
+  Zap,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-type GameState = 'menu' | 'create' | 'join' | 'lobby' | 'playing';
+type GameState = "menu" | "create" | "join" | "lobby" | "playing";
 
 const Index = () => {
-  const [gameState, setGameState] = useState<GameState>('menu');
-  const [playerName, setPlayerName] = useState('');
-  const [joinCode, setJoinCode] = useState('');
+  const [gameState, setGameState] = useState<GameState>("menu");
+  const [playerName, setPlayerName] = useState("");
+  const [joinCode, setJoinCode] = useState("");
   const [copied, setCopied] = useState(false);
 
+  const [gameSettings, setGameSettings] = useState<GameSettings>({
+    gameDuration: 30,
+    hunterVisionRadius: 500,
+  });
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
   const multiplayer = useMultiplayer();
-  const { game, players, currentPlayer, isHost, createGame, joinGame, startGame, leaveGame, loading, error } = multiplayer;
+  const {
+    game,
+    players,
+    currentPlayer,
+    isHost,
+    createGame,
+    joinGame,
+    startGame,
+    leaveGame,
+    loading,
+    error,
+  } = multiplayer;
+
+  const { playType } = useClickSound();
 
   const handleCreateGame = async () => {
     if (!playerName.trim()) {
-      toast.error('Entrez votre nom de joueur');
+      toast.error("Entrez votre nom de joueur");
       return;
     }
     const code = await createGame(playerName.trim());
     if (code) {
-      setGameState('lobby');
+      setGameState("lobby");
       toast.success(`Partie créée ! Code: ${code}`);
+      try {
+        playType("valid");
+      } catch (e) {
+        console.error(e);
+      }
     }
   };
 
   const handleJoinGame = async () => {
     if (!playerName.trim()) {
-      toast.error('Entrez votre nom de joueur');
+      toast.error("Entrez votre nom de joueur");
       return;
     }
     if (!joinCode.trim()) {
-      toast.error('Entrez le code de la partie');
+      toast.error("Entrez le code de la partie");
       return;
     }
     const success = await joinGame(joinCode.trim(), playerName.trim());
     if (success) {
-      setGameState('lobby');
-      toast.success('Vous avez rejoint la partie !');
+      setGameState("lobby");
+      toast.success("Vous avez rejoint la partie !");
+      try {
+        playType("valid");
+      } catch (e) {
+        console.error(e);
+      }
     } else {
-      toast.error(error || 'Partie non trouvée');
+      toast.error(error || "Partie non trouvée");
     }
   };
 
   const handleStartGame = async () => {
-    const success = await startGame();
+    // Pass the settings when starting the game
+    const success = await startGame(gameSettings);
     if (success) {
-      setGameState('playing');
+      setGameState("playing");
     }
   };
 
   const handleLeaveGame = async () => {
     await leaveGame();
-    setGameState('menu');
+    setGameState("menu");
+  };
+
+  const handleSaveSettings = () => {
+    // Here, you could also update the game settings on the server via the multiplayer hook
+    toast.success("Paramètres de la partie sauvegardés !");
+    try {
+      playType("valid");
+    } catch (e) {
+      /* ignore */
+    }
+    setIsSettingsOpen(false);
   };
 
   const copyCode = () => {
@@ -66,21 +121,33 @@ const Index = () => {
       navigator.clipboard.writeText(game.code);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-      toast.success('Code copié !');
+      toast.success("Code copié !");
+      try {
+        playType("valid");
+      } catch (e) {
+        console.error(e);
+      }
     }
   };
 
   // Auto transition to playing when game starts
-  if (game?.status === 'playing' && gameState === 'lobby') {
-    setGameState('playing');
-  }
+  useEffect(() => {
+    if (game?.status === "playing" && gameState === "lobby") {
+      setGameState("playing");
+    }
+  }, [game?.status, gameState]);
 
   // Map players for lobby
-  const lobbyPlayers = players.map(p => ({
+  const lobbyPlayers = players.map((p) => ({
     id: p.id,
     name: p.player_name,
-    role: p.role as 'hunter' | 'prey' | 'waiting',
-    status: p.status === 'alive' ? 'online' as const : p.status === 'eliminated' ? 'eliminated' as const : 'winner' as const,
+    role: p.role as "hunter" | "prey" | "waiting",
+    status:
+      p.status === "alive"
+        ? ("online" as const)
+        : p.status === "eliminated"
+        ? ("eliminated" as const)
+        : ("winner" as const),
   }));
 
   return (
@@ -88,31 +155,31 @@ const Index = () => {
       {/* Background effects */}
       <div className="fixed inset-0 cyber-grid" />
       <div className="fixed inset-0 bg-gradient-to-b from-background via-background/95 to-background" />
-      
+
       {/* Animated background elements */}
       <div className="fixed inset-0 pointer-events-none">
         <motion.div
           className="absolute top-20 left-10 w-64 h-64 rounded-full bg-primary/5 blur-3xl"
-          animate={{ 
-            x: [0, 50, 0], 
+          animate={{
+            x: [0, 50, 0],
             y: [0, 30, 0],
-            scale: [1, 1.2, 1] 
+            scale: [1, 1.2, 1],
           }}
           transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
         />
         <motion.div
           className="absolute bottom-20 right-10 w-96 h-96 rounded-full bg-secondary/5 blur-3xl"
-          animate={{ 
-            x: [0, -30, 0], 
+          animate={{
+            x: [0, -30, 0],
             y: [0, -50, 0],
-            scale: [1, 1.1, 1] 
+            scale: [1, 1.1, 1],
           }}
           transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
         />
       </div>
 
       <AnimatePresence mode="wait">
-        {gameState === 'menu' && (
+        {gameState === "menu" && (
           <motion.div
             key="menu"
             initial={{ opacity: 0 }}
@@ -127,14 +194,13 @@ const Index = () => {
               transition={{ duration: 0.8, ease: "easeOut" }}
               className="text-center mb-12"
             >
-              <motion.img 
+              <motion.img
                 className="inline-flex items-center justify-center w-56 h-56 mb-4"
                 animate={{ rotate: [0, 5, -5, 0] }}
                 transition={{ duration: 4, repeat: Infinity }}
                 src="/logo.png"
-              >
-              </motion.img>
-              
+              ></motion.img>
+
               <h1 className="font-display text-5xl md:text-7xl tracking-wider mb-2">
                 <span className="text-gradient-neon">MANHUNT</span>
               </h1>
@@ -150,8 +216,11 @@ const Index = () => {
               transition={{ delay: 0.5 }}
               className="text-center text-muted-foreground max-w-md mb-12 font-mono"
             >
-              Traquez. Chassez. Survivez.<br/>
-              <span className="text-primary">La ville est votre terrain de jeu.</span>
+              Traquez. Chassez. Survivez.
+              <br />
+              <span className="text-primary">
+                La ville est votre terrain de jeu.
+              </span>
             </motion.p>
 
             {/* Menu buttons */}
@@ -161,22 +230,22 @@ const Index = () => {
               transition={{ delay: 0.3, duration: 0.6 }}
               className="space-y-4 w-full max-w-sm"
             >
-              <Button 
-                variant="neon" 
-                size="xl" 
+              <Button
+                variant="neon"
+                size="xl"
                 className="w-full group"
-                onClick={() => setGameState('create')}
+                onClick={() => setGameState("create")}
               >
                 <Plus className="w-5 h-5 mr-2" />
                 CRÉER UNE PARTIE
                 <ChevronRight className="w-5 h-5 ml-auto group-hover:translate-x-1 transition-transform" />
               </Button>
-              
-              <Button 
-                variant="cyber" 
-                size="xl" 
+
+              <Button
+                variant="cyber"
+                size="xl"
                 className="w-full group"
-                onClick={() => setGameState('join')}
+                onClick={() => setGameState("join")}
               >
                 <LogIn className="w-5 h-5 mr-2" />
                 REJOINDRE
@@ -192,9 +261,13 @@ const Index = () => {
               className="mt-16 grid grid-cols-3 gap-6 text-center"
             >
               {[
-                { icon: Users, label: 'MULTIJOUEUR', desc: '2-8 joueurs' },
-                { icon: MapPin, label: 'GPS TEMPS RÉEL', desc: 'Tracking précis' },
-                { icon: Zap, label: 'PIÈGES', desc: 'Trolls & capacités' },
+                { icon: Users, label: "MULTIJOUEUR", desc: "2-8 joueurs" },
+                {
+                  icon: MapPin,
+                  label: "GPS TEMPS RÉEL",
+                  desc: "Tracking précis",
+                },
+                { icon: Zap, label: "PIÈGES", desc: "Trolls & capacités" },
               ].map((feature, index) => (
                 <motion.div
                   key={feature.label}
@@ -206,8 +279,12 @@ const Index = () => {
                   <div className="inline-flex items-center justify-center w-12 h-12 rounded-lg bg-muted/50 border border-primary/30 mb-2 group-hover:border-primary transition-colors">
                     <feature.icon className="w-5 h-5 text-primary" />
                   </div>
-                  <div className="font-display text-xs text-foreground tracking-wide">{feature.label}</div>
-                  <div className="text-xs text-muted-foreground font-mono">{feature.desc}</div>
+                  <div className="font-display text-xs text-foreground tracking-wide">
+                    {feature.label}
+                  </div>
+                  <div className="text-xs text-muted-foreground font-mono">
+                    {feature.desc}
+                  </div>
                 </motion.div>
               ))}
             </motion.div>
@@ -219,12 +296,12 @@ const Index = () => {
               transition={{ delay: 1.2 }}
               className="absolute bottom-6 left-1/2 -translate-x-1/2 font-mono text-xs text-muted-foreground"
             >
-              v2.1.0 // MULTIJOUEUR ACTIVÉ
+              v1.0.1 // MULTIJOUEUR ACTIVÉ
             </motion.div>
           </motion.div>
         )}
 
-        {(gameState === 'create' || gameState === 'join') && (
+        {(gameState === "create" || gameState === "join") && (
           <motion.div
             key="form"
             initial={{ opacity: 0, x: 100 }}
@@ -233,22 +310,21 @@ const Index = () => {
             className="relative z-10 min-h-screen flex flex-col items-center justify-center p-6"
           >
             <div className="w-full max-w-sm space-y-6">
-              <Button
-                variant="ghost"
-                onClick={() => setGameState('menu')}
-              >
+              <Button variant="ghost" onClick={() => setGameState("menu")}>
                 ← RETOUR
               </Button>
-              
+
               <div className="text-center mb-8">
                 <h2 className="font-display text-3xl text-foreground tracking-wide mb-2">
-                  {gameState === 'create' ? 'CRÉER' : 'REJOINDRE'}
+                  {gameState === "create" ? "CRÉER" : "REJOINDRE"}
                 </h2>
                 <p className="text-sm text-muted-foreground font-mono">
-                  {gameState === 'create' ? 'Configurez votre partie' : 'Entrez le code de la partie'}
+                  {gameState === "create"
+                    ? "Configurez votre partie"
+                    : "Entrez le code de la partie"}
                 </p>
               </div>
-              
+
               <div className="space-y-4">
                 <div>
                   <label className="text-xs text-muted-foreground font-mono mb-2 block">
@@ -258,44 +334,54 @@ const Index = () => {
                     <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                     <Input
                       value={playerName}
-                      onChange={(e) => setPlayerName(e.target.value.toUpperCase())}
+                      onChange={(e) =>
+                        setPlayerName(e.target.value.toUpperCase())
+                      }
                       placeholder="SHADOW_X"
                       className="pl-10 bg-card/50 border-primary/30 focus:border-primary font-mono uppercase"
                       maxLength={20}
                     />
                   </div>
                 </div>
-                
-                {gameState === 'join' && (
+
+                {gameState === "join" && (
                   <div>
                     <label className="text-xs text-muted-foreground font-mono mb-2 block">
                       CODE PARTIE
                     </label>
                     <Input
                       value={joinCode}
-                      onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                      onChange={(e) =>
+                        setJoinCode(e.target.value.toUpperCase())
+                      }
                       placeholder="ABC123"
                       className="bg-card/50 border-primary/30 focus:border-primary font-mono text-center text-2xl tracking-widest uppercase"
                       maxLength={6}
                     />
                   </div>
                 )}
-                
+
                 <Button
                   variant="neon"
                   size="xl"
                   className="w-full"
-                  onClick={gameState === 'create' ? handleCreateGame : handleJoinGame}
+                  onClick={
+                    gameState === "create" ? handleCreateGame : handleJoinGame
+                  }
                   disabled={loading}
                 >
-                  {loading ? 'CHARGEMENT...' : gameState === 'create' ? 'CRÉER LA PARTIE' : 'REJOINDRE'}
+                  {loading
+                    ? "CHARGEMENT..."
+                    : gameState === "create"
+                    ? "CRÉER LA PARTIE"
+                    : "REJOINDRE"}
                 </Button>
               </div>
             </div>
           </motion.div>
         )}
 
-        {gameState === 'lobby' && game && (
+        {gameState === "lobby" && game && (
           <motion.div
             key="lobby"
             initial={{ opacity: 0, x: 100 }}
@@ -311,34 +397,58 @@ const Index = () => {
               >
                 ← QUITTER
               </Button>
-              
+
               {/* Game code display */}
               <div className="text-center mb-6 p-4 bg-card/50 rounded-xl border border-primary/30">
-                <div className="text-xs text-muted-foreground font-mono mb-2">CODE PARTIE</div>
+                <div className="text-xs text-muted-foreground font-mono mb-2">
+                  CODE PARTIE
+                </div>
                 <div className="flex items-center justify-center gap-3">
                   <span className="font-display text-4xl text-primary tracking-widest neon-text">
                     {game.code}
                   </span>
                   <Button variant="ghost" size="icon" onClick={copyCode}>
-                    {copied ? <Check className="w-5 h-5 text-neon-green" /> : <Copy className="w-5 h-5" />}
+                    {copied ? (
+                      <Check className="w-5 h-5 text-neon-green" />
+                    ) : (
+                      <Copy className="w-5 h-5" />
+                    )}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground font-mono mt-2">
                   Partagez ce code avec vos amis
                 </p>
               </div>
-              
+
               <GameLobby
                 players={lobbyPlayers}
                 gameCode={game.code}
                 onStartGame={handleStartGame}
                 isHost={isHost}
+                onOpenSettings={() => setIsSettingsOpen(true)}
+                currentPlayerId={currentPlayer?.id}
+                onSetRole={async (playerId, role) => {
+                  const res = await multiplayer.setPlayerRole(playerId, role);
+                  if (!res) {
+                    toast.error("Changement de rôle impossible.");
+                  }
+                  return res;
+                }}
               />
             </div>
+            {isHost && (
+              <GameSettingsDialog
+                isOpen={isSettingsOpen}
+                onClose={() => setIsSettingsOpen(false)}
+                settings={gameSettings}
+                onSettingsChange={setGameSettings}
+                onSave={handleSaveSettings}
+              />
+            )}
           </motion.div>
         )}
 
-        {gameState === 'playing' && (
+        {gameState === "playing" && (
           <motion.div
             key="playing"
             initial={{ opacity: 0 }}
