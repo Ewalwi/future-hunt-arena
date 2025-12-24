@@ -1,59 +1,40 @@
-import { GameSettings } from "@/components/GameSettingsDialog";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * Multiplayer Hook - Refactored
+ * 
+ * Manages all multiplayer game logic using the new backend services
+ * Optimized for performance and reliability
+ */
+
 import { supabase } from "@/integrations/supabase/client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
+import {
+  Game,
+  GameEvent,
+  Player,
+  subscribeToGame,
+  Trap,
+  unsubscribeFromGame,
+  getInitialGameState,
+  RealtimeCallbacks,
+} from "@/services/realtimeSyncService";
+import {
+  startGameTimer,
+  subscribeToGameTimer,
+  TimerState,
+} from "@/services/gameTimerService";
+import {
+  updatePlayerPosition as updatePositionService,
+  checkProximityCapture,
+  checkTrapTriggers,
+  Position,
+} from "@/services/gpsService";
+import { RealtimeChannel } from "@supabase/supabase-js";
 
-interface Player {
-  id: string;
-  game_id: string;
-  player_name: string;
-  session_id: string;
-  role: "waiting" | "hunter" | "prey";
-  status: "alive" | "eliminated" | "winner";
-  latitude: number | null;
-  longitude: number | null;
-  last_position_at: string | null;
-}
-
-interface Game {
-  id: string;
-  code: string;
-  host_id: string;
-  status: "lobby" | "playing" | "finished";
-  duration_minutes: number;
-  hunter_vision_radius_meters: number;
-  started_at: string | null;
-  ends_at: string | null;
-  winner_id: string | null;
-}
-
-interface Trap {
-  id: string;
-  game_id: string;
-  player_id: string;
-  trap_type:
-    | "fake_position"
-    | "radar_jam"
-    | "decoy"
-    | "speed_boost"
-    | "invisibility";
-  latitude: number;
-  longitude: number;
-  radius_meters: number;
-  is_active: boolean;
-  triggered_by: string | null;
-  triggered_at: string | null;
-  expires_at: string;
-}
-
-interface GameEvent {
-  id: string;
-  game_id: string;
-  event_type: string;
-  message: string;
-  player_id: string | null;
-  data: unknown;
-  created_at: string;
+export interface GameSettings {
+  gameDuration: number;
+  hunterVisionRadius: number;
 }
 
 // Get or create session ID
@@ -74,26 +55,31 @@ export const useMultiplayer = () => {
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [timerState, setTimerState] = useState<TimerState | null>(null);
 
   const sessionId = getSessionId();
+  const [realtimeChannel, setRealtimeChannel] =
+    useState<RealtimeChannel | null>(null);
 
-  // Generate unique game code
-  const generateCode = (): string => {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let result = "";
-    for (let i = 0; i < 6; i++) {
-      result += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return result;
-  };
+  // ============================================
+  // GAME MANAGEMENT
+  // ============================================
 
-  // Create a new game
+  /**
+   * Create a new game
+   */
   const createGame = async (playerName: string): Promise<string | null> => {
     setLoading(true);
     setError(null);
 
     try {
-      const code = generateCode();
+      // Generate unique code
+      const { data: codeData, error: codeError } = await supabase.rpc(
+        "generate_game_code"
+      );
+      if (codeError) throw codeError;
+
+      const code = codeData as string;
 
       // Create game
       const { data: gameData, error: gameError } = await supabase
@@ -102,6 +88,8 @@ export const useMultiplayer = () => {
           code,
           host_id: sessionId,
           status: "lobby",
+          duration_minutes: 30,
+          hunter_vision_radius_meters: 100,
         })
         .select()
         .single();
@@ -125,17 +113,22 @@ export const useMultiplayer = () => {
 
       setGame(gameData as Game);
       setCurrentPlayer(playerData as Player);
+      setPlayers([playerData as Player]);
 
+      console.log("✅ Game created:", code);
       return code;
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch (err: any) {
+      console.error("❌ Error creating game:", err);
+      setError(err.message || String(err));
       return null;
     } finally {
       setLoading(false);
     }
   };
 
-  // Join an existing game
+  /**
+   * Join an existing game
+   */
   const joinGame = async (
     code: string,
     playerName: string
@@ -169,6 +162,7 @@ export const useMultiplayer = () => {
       if (existingPlayer) {
         setGame(gameData as Game);
         setCurrentPlayer(existingPlayer as Player);
+        console.log("✅ Rejoined game:", code);
         return true;
       }
 
@@ -190,157 +184,227 @@ export const useMultiplayer = () => {
       setGame(gameData as Game);
       setCurrentPlayer(playerData as Player);
 
+      console.log("✅ Joined game:", code);
       return true;
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch (err: any) {
+      console.error("❌ Error joining game:", err);
+      setError(err.message || String(err));
       return false;
     } finally {
       setLoading(false);
     }
   };
 
-  // Start the game (host only)
+  /**
+   * Start the game (host only)
+   */
   const startGame = async (settings: GameSettings): Promise<boolean> => {
-    if (!game || game.host_id !== sessionId) return false;
+    if (!game || game.host_id !== sessionId) {
+      setError("Seul l'hôte peut démarrer la partie");
+      return false;
+    }
 
     try {
       console.log("🎮 Starting game with settings:", settings);
 
-      // Determine roles while preserving any preselected roles
-      const currentPlayers = [...players];
+      // Get all players
+      const { data: allPlayers, error: playersError } = await supabase
+        .from("game_players")
+        .select()
+        .eq("game_id", game.id);
 
-      // If someone already is marked 'prey', prefer that; else pick one randomly
-      let preyPlayer = currentPlayers.find((p) => p.role === "prey") || null;
-      if (!preyPlayer) {
-        preyPlayer =
-          currentPlayers[Math.floor(Math.random() * currentPlayers.length)];
+      if (playersError) throw playersError;
+      if (!allPlayers || allPlayers.length < 2) {
+        setError("Au moins 2 joueurs sont requis");
+        return false;
       }
 
-      console.log("👥 Assigning roles (respecting preselection if any):", {
-        prey: preyPlayer.player_name,
-        players: currentPlayers.map((p) => ({
-          name: p.player_name,
-          role: p.role,
-        })),
-      });
+      // Determine prey (preferring already selected, else random)
+      let preyPlayer = allPlayers.find((p: any) => p.role === "prey");
+      if (!preyPlayer) {
+        preyPlayer = allPlayers[Math.floor(Math.random() * allPlayers.length)];
+      }
 
-      // Set prey explicitly
-      const { data: updatedPrey, error: preyError } = await supabase
+      // Update prey role
+      const { error: preyError } = await supabase
         .from("game_players")
         .update({ role: "prey" })
-        .eq("id", preyPlayer.id)
-        .select()
-        .single();
+        .eq("id", preyPlayer.id);
 
       if (preyError) throw preyError;
-      console.log("🎯 Prey assigned:", updatedPrey);
 
-      // Ensure all other players are hunters (convert waiting to hunter)
-      for (const p of currentPlayers) {
-        if (p.id === preyPlayer!.id) continue;
-        if (p.role === "hunter") continue; // already hunter
+      // Update all other players to hunters
+      const { error: huntersError } = await supabase
+        .from("game_players")
+        .update({ role: "hunter" })
+        .eq("game_id", game.id)
+        .neq("id", preyPlayer.id);
 
-        const { data: updatedHunter, error: hunterError } = await supabase
-          .from("game_players")
-          .update({ role: "hunter" })
-          .eq("id", p.id)
-          .select()
-          .single();
+      if (huntersError) throw huntersError;
 
-        if (hunterError) throw hunterError;
-        console.log("🏹 Hunter assigned or confirmed:", updatedHunter);
+      // Start timer and update game
+      const timerResult = await startGameTimer(game.id, settings.gameDuration);
+      if (!timerResult.success) {
+        throw new Error(timerResult.error || "Failed to start timer");
       }
 
-      // Start game
-      const now = new Date();
-      const endsAt = new Date(
-        now.getTime() + settings.gameDuration * 60 * 1000
-      );
-
-      console.log("⏰ Game timing:", {
-        starts: now.toISOString(),
-        ends: endsAt.toISOString(),
-        duration: settings.gameDuration,
-      });
-
-      const { data: updatedGame, error: updateError } = await supabase
+      // Update game settings
+      const { error: gameUpdateError } = await supabase
         .from("games")
         .update({
-          status: "playing",
-          started_at: now.toISOString(),
-          ends_at: endsAt.toISOString(),
-          duration_minutes: settings.gameDuration,
           hunter_vision_radius_meters: settings.hunterVisionRadius,
         })
-        .eq("id", game.id)
-        .select()
-        .single();
+        .eq("id", game.id);
 
-      if (updateError) throw updateError;
-      console.log("✅ Game started:", updatedGame);
+      if (gameUpdateError) throw gameUpdateError;
 
-      // Update local state immediately
-      setGame(updatedGame as Game);
-
-      // Also fetch players now to reflect role assignments immediately
-      try {
-        const { data: refreshedPlayers, error: fetchPlayersError } =
-          await supabase
-            .from("game_players")
-            .select()
-            .eq("game_id", updatedGame.id);
-        if (!fetchPlayersError && refreshedPlayers) {
-          setPlayers(refreshedPlayers as Player[]);
-          const me = refreshedPlayers.find(
-            (p: Player) => p.session_id === sessionId
-          );
-          if (me) setCurrentPlayer(me as Player);
-        }
-      } catch (e) {
-        // ignore
-      }
-
-      // Add event
+      // Add start event
       await supabase.from("game_events").insert({
         game_id: game.id,
         event_type: "game_started",
         message: "La chasse commence !",
       });
 
+      console.log("✅ Game started successfully");
       return true;
-    } catch (err: unknown) {
+    } catch (err: any) {
       console.error("❌ Error starting game:", err);
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err.message || String(err));
       return false;
     }
   };
 
-  // Update player position
-  const updatePosition = async (latitude: number, longitude: number) => {
+  /**
+   * Leave game
+   */
+  const leaveGame = async () => {
     if (!currentPlayer) return;
 
     try {
-      await supabase
-        .from("game_players")
-        .update({
-          latitude,
-          longitude,
-          last_position_at: new Date().toISOString(),
-        })
-        .eq("id", currentPlayer.id);
-    } catch (err: unknown) {
-      console.error("Error updating position:", err);
+      await supabase.from("game_players").delete().eq("id", currentPlayer.id);
+
+      if (realtimeChannel) {
+        await unsubscribeFromGame(realtimeChannel);
+      }
+
+      setGame(null);
+      setCurrentPlayer(null);
+      setPlayers([]);
+      setTraps([]);
+      setEvents([]);
+      setTimerState(null);
+
+      console.log("✅ Left game");
+    } catch (err: any) {
+      console.error("❌ Error leaving game:", err);
+      setError(err.message || String(err));
     }
   };
 
-  // Place a trap (prey only)
+  /**
+   * Finish game
+   */
+  const finishGame = async (winnerId: string | null): Promise<boolean> => {
+    if (!game) return false;
+
+    try {
+      const { error: gameError } = await supabase
+        .from("games")
+        .update({ status: "finished", winner_id: winnerId })
+        .eq("id", game.id);
+
+      if (gameError) throw gameError;
+
+      if (winnerId) {
+        await supabase
+          .from("game_players")
+          .update({ status: "winner" })
+          .eq("id", winnerId);
+
+        await supabase
+          .from("game_players")
+          .update({ status: "eliminated" })
+          .neq("id", winnerId)
+          .eq("game_id", game.id);
+      } else {
+        await supabase
+          .from("game_players")
+          .update({ status: "eliminated" })
+          .eq("game_id", game.id);
+      }
+
+      await supabase.from("game_events").insert({
+        game_id: game.id,
+        player_id: winnerId,
+        event_type: "game_finished",
+        message: winnerId ? "Partie terminée !" : "Temps écoulé",
+      });
+
+      console.log("✅ Game finished");
+      return true;
+    } catch (err: any) {
+      console.error("❌ Error finishing game:", err);
+      setError(err.message || String(err));
+      return false;
+    }
+  };
+
+  // ============================================
+  // PLAYER ACTIONS
+  // ============================================
+
+  /**
+   * Update player position
+   */
+  const updatePosition = useCallback(
+    async (latitude: number, longitude: number, accuracy: number = 0) => {
+      if (!currentPlayer) return;
+
+      const position: Position = {
+        latitude,
+        longitude,
+        accuracy,
+        heading: null,
+        speed: null,
+        timestamp: Date.now(),
+      };
+
+      const result = await updatePositionService(currentPlayer.id, position);
+
+      if (result.success && game?.status === "playing") {
+        // Check for captures (if hunter)
+        if (currentPlayer.role === "hunter") {
+          const captureResult = await checkProximityCapture(
+            game.id,
+            currentPlayer.id,
+            position
+          );
+
+          if (captureResult.captured && captureResult.preyId) {
+            await capturePrey(captureResult.preyId);
+          }
+        }
+
+        // Check for trap triggers
+        await checkTrapTriggers(currentPlayer.id, position);
+      }
+    },
+    [currentPlayer, game]
+  );
+
+  /**
+   * Place a trap (prey only)
+   */
   const placeTrap = async (
     trapType: Trap["trap_type"],
     latitude: number,
     longitude: number,
     durationMinutes: number = 5
   ): Promise<boolean> => {
-    if (!game || !currentPlayer || currentPlayer.role !== "prey") return false;
+    if (!game || !currentPlayer || currentPlayer.role !== "prey") {
+      setError("Seule la proie peut placer des pièges");
+      return false;
+    }
 
     try {
       const expiresAt = new Date(Date.now() + durationMinutes * 60 * 1000);
@@ -357,7 +421,6 @@ export const useMultiplayer = () => {
 
       if (error) throw error;
 
-      // Add event
       await supabase.from("game_events").insert({
         game_id: game.id,
         event_type: "trap_placed",
@@ -365,55 +428,22 @@ export const useMultiplayer = () => {
         player_id: currentPlayer.id,
       });
 
+      console.log("✅ Trap placed:", trapType);
       return true;
     } catch (err: any) {
-      setError(err.message);
+      console.error("❌ Error placing trap:", err);
+      setError(err.message || String(err));
       return false;
     }
   };
 
-  // Allow changing a player's role while in the lobby.
-  // If `byPlayerId` is provided, it's the player requesting the change (used for permissions).
-  const setPlayerRole = async (
-    playerId: string,
-    role: Player["role"]
-  ): Promise<boolean> => {
-    if (!game) return false;
-    if (game.status !== "lobby") return false; // only in lobby
-
-    try {
-      // Basic permission: allow if the requester (this session) is the host or the player themself
-      if (sessionId !== game.host_id && currentPlayer?.id !== playerId) {
-        // not allowed
-        return false;
-      }
-
-      const { error } = await supabase
-        .from("game_players")
-        .update({ role })
-        .eq("id", playerId);
-
-      if (error) throw error;
-
-      // Create event for UI feedback
-      await supabase.from("game_events").insert({
-        game_id: game.id,
-        event_type: "role_changed",
-        message: `Rôle mis à jour : ${role}`,
-        player_id: playerId,
-      });
-
-      return true;
-    } catch (err: any) {
-      setError(err.message);
-      return false;
-    }
-  };
-
-  // Capture prey (hunter only)
+  /**
+   * Capture prey (hunter only)
+   */
   const capturePrey = async (preyId: string): Promise<boolean> => {
-    if (!game || !currentPlayer || currentPlayer.role !== "hunter")
+    if (!game || !currentPlayer || currentPlayer.role !== "hunter") {
       return false;
+    }
 
     try {
       // Update prey status
@@ -445,179 +475,150 @@ export const useMultiplayer = () => {
         player_id: currentPlayer.id,
       });
 
+      console.log("✅ Prey captured");
       return true;
     } catch (err: any) {
-      setError(err.message);
+      console.error("❌ Error capturing prey:", err);
+      setError(err.message || String(err));
       return false;
     }
   };
 
-  // Leave game
-  const leaveGame = async () => {
-    if (!currentPlayer) return;
+  /**
+   * Set player role (lobby only)
+   */
+  const setPlayerRole = async (
+    playerId: string,
+    role: Player["role"]
+  ): Promise<boolean> => {
+    if (!game || game.status !== "lobby") {
+      setError("Les rôles ne peuvent être changés qu'en lobby");
+      return false;
+    }
+
+    if (sessionId !== game.host_id && currentPlayer?.id !== playerId) {
+      setError("Permission refusée");
+      return false;
+    }
 
     try {
-      await supabase.from("game_players").delete().eq("id", currentPlayer.id);
+      const { error } = await supabase
+        .from("game_players")
+        .update({ role })
+        .eq("id", playerId);
 
-      setGame(null);
-      setCurrentPlayer(null);
-      setPlayers([]);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (error) throw error;
+
+      await supabase.from("game_events").insert({
+        game_id: game.id,
+        event_type: "role_changed",
+        message: `Rôle mis à jour : ${role}`,
+        player_id: playerId,
+      });
+
+      console.log("✅ Role changed:", role);
+      return true;
+    } catch (err: any) {
+      console.error("❌ Error changing role:", err);
+      setError(err.message || String(err));
+      return false;
     }
   };
 
-  // Subscribe to realtime updates
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- only depend on game.id and sessionId intentionally
+  // ============================================
+  // REALTIME SUBSCRIPTIONS
+  // ============================================
+
   useEffect(() => {
     if (!game) return;
 
-    console.log("🔌 Setting up realtime subscriptions for game:", game.id);
+    console.log("🔌 Setting up realtime for game:", game.id);
 
-    // Fetch initial players
-    const fetchPlayers = async () => {
-      const { data, error } = await supabase
-        .from("game_players")
-        .select()
-        .eq("game_id", game.id);
-
-      if (error) {
-        console.error("Error fetching players:", error);
-      } else {
-        console.log("👥 Initial players:", data);
-        setPlayers(data as Player[]);
+    // Fetch initial state
+    getInitialGameState(game.id).then((state) => {
+      if (state.game) setGame(state.game);
+      if (state.players.length > 0) {
+        setPlayers(state.players);
+        const me = state.players.find((p) => p.session_id === sessionId);
+        if (me) setCurrentPlayer(me);
       }
-    };
+      if (state.traps.length > 0) setTraps(state.traps);
+      if (state.recentEvents.length > 0) setEvents(state.recentEvents);
+    });
 
-    // Fetch initial traps
-    const fetchTraps = async () => {
-      const { data } = await supabase
-        .from("traps")
-        .select()
-        .eq("game_id", game.id)
-        .eq("is_active", true);
-      if (data) setTraps(data as Trap[]);
-    };
-
-    fetchPlayers();
-    fetchTraps();
-
-    // Subscribe to game changes
-    const gameChannel = supabase
-      .channel(`game-${game.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "games",
-          filter: `id=eq.${game.id}`,
-        },
-        (payload) => {
-          console.log("🎮 Game update:", payload);
-          if (payload.new) setGame(payload.new as unknown as Game);
+    // Setup realtime callbacks
+    const callbacks: RealtimeCallbacks = {
+      onGameUpdate: (updatedGame) => {
+        setGame(updatedGame);
+      },
+      onPlayerJoin: (player) => {
+        setPlayers((prev) => {
+          if (prev.some((p) => p.id === player.id)) return prev;
+          return [...prev, player];
+        });
+      },
+      onPlayerUpdate: (player) => {
+        setPlayers((prev) => prev.map((p) => (p.id === player.id ? player : p)));
+        if (player.session_id === sessionId) {
+          setCurrentPlayer(player);
         }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "game_players",
-          filter: `game_id=eq.${game.id}`,
-        },
-        (payload) => {
-          console.log("👤 Player update:", payload);
-          if (payload.eventType === "INSERT") {
-            setPlayers((prev) => {
-              const exists = prev.some(
-                (p) => p.id === (payload.new as Player).id
-              );
-              if (exists) return prev;
-              return [...prev, payload.new as Player];
-            });
-          } else if (payload.eventType === "UPDATE") {
-            setPlayers((prev) =>
-              prev.map((p) =>
-                p.id === (payload.new as Player).id
-                  ? (payload.new as Player)
-                  : p
-              )
-            );
-            if ((payload.new as Player).session_id === sessionId) {
-              console.log("✨ Current player updated:", payload.new);
-              setCurrentPlayer(payload.new as Player);
-            }
-          } else if (payload.eventType === "DELETE") {
-            setPlayers((prev) =>
-              prev.filter((p) => p.id !== (payload.old as Player).id)
-            );
-          }
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "traps",
-          filter: `game_id=eq.${game.id}`,
-        },
-        (payload) => {
-          if (payload.eventType === "INSERT") {
-            setTraps((prev) => [...prev, payload.new as Trap]);
-          } else if (payload.eventType === "UPDATE") {
-            setTraps((prev) =>
-              prev.map((t) =>
-                t.id === (payload.new as Trap).id ? (payload.new as Trap) : t
-              )
-            );
-          }
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "game_events",
-          filter: `game_id=eq.${game.id}`,
-        },
-        (payload) => {
-          const newEvent = payload.new as GameEvent;
-          setEvents((prev) => {
-            if (prev.some((e) => e.id === newEvent.id)) return prev;
-            return [...prev, newEvent];
-          });
+      },
+      onPlayerLeave: (playerId) => {
+        setPlayers((prev) => prev.filter((p) => p.id !== playerId));
+      },
+      onTrapPlaced: (trap) => {
+        setTraps((prev) => [...prev, trap]);
+      },
+      onTrapTriggered: (trap) => {
+        setTraps((prev) =>
+          prev.map((t) => (t.id === trap.id ? trap : t))
+        );
+      },
+      onEvent: (event) => {
+        setEvents((prev) => {
+          if (prev.some((e) => e.id === event.id)) return prev;
+          return [event, ...prev].slice(0, 50); // Keep last 50 events
+        });
 
-          // Show notification (deduplicated)
+        // Show notification
+        if ("Notification" in window && Notification.permission === "granted") {
           try {
-            if (
-              "Notification" in window &&
-              Notification.permission === "granted"
-            ) {
-              // prevent spamming the same event multiple times
-              if ((window as any).__lastNotifiedEventId !== newEvent.id) {
-                (window as any).__lastNotifiedEventId = newEvent.id;
-                new Notification("Manhunt", { body: newEvent.message });
-              }
-            }
+            new Notification("Manhunt", { body: event.message });
           } catch (e) {
-            // ignore notification failures
+            // Ignore notification errors
           }
         }
-      )
-      .subscribe((status) => {
-        console.log("📡 Subscription status:", status);
-      });
+      },
+      onError: (error) => {
+        console.error("Realtime error:", error);
+        setError(error.message);
+      },
+    };
 
+    // Subscribe
+    const channel = subscribeToGame(game.id, callbacks);
+    setRealtimeChannel(channel);
+
+    // Subscribe to timer
+    let timerUnsubscribe: (() => void) | null = null;
+    if (game.status === "playing") {
+      timerUnsubscribe = subscribeToGameTimer(
+        game.id,
+        (state) => setTimerState(state),
+        (winnerId) => finishGame(winnerId || null)
+      );
+    }
+
+    // Cleanup
     return () => {
-      console.log("🔌 Cleaning up subscriptions");
-      supabase.removeChannel(gameChannel);
+      console.log("🔌 Cleaning up realtime");
+      unsubscribeFromGame(channel);
+      timerUnsubscribe?.();
     };
   }, [game?.id, sessionId]);
 
   return {
+    // State
     game,
     players,
     currentPlayer,
@@ -625,15 +626,19 @@ export const useMultiplayer = () => {
     events,
     loading,
     error,
+    timerState,
     sessionId,
     isHost: game?.host_id === sessionId,
+
+    // Actions
     createGame,
     joinGame,
     startGame,
+    leaveGame,
+    finishGame,
     updatePosition,
     placeTrap,
     capturePrey,
-    leaveGame,
     setPlayerRole,
   };
 };

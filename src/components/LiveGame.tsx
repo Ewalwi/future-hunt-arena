@@ -17,7 +17,7 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import CyberpunkMap from "./CyberpunkMap";
 import GameDashboard from "./GameDashboard";
 import GameNotifications, { useGameNotifications } from "./GameNotifications";
@@ -43,8 +43,16 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   const { notifications, addNotification, dismissNotification } =
     useGameNotifications();
 
-  const { game, players, currentPlayer, traps, updatePosition, placeTrap } =
-    multiplayer;
+  const {
+    game,
+    players,
+    currentPlayer,
+    traps,
+    updatePosition,
+    placeTrap,
+    capturePrey,
+    finishGame,
+  } = multiplayer;
 
   const { playType } = useClickSound();
 
@@ -67,7 +75,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       }
     };
     // Depend on the stable function only to avoid re-running on every geo state update
-  }, [geo.stopTracking]);
+  }, [geo, geo.stopTracking]);
 
   // Update position in database
   useEffect(() => {
@@ -91,18 +99,24 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   const [timeRemaining, setTimeRemaining] = useState<number>(0);
 
   useEffect(() => {
+    // If there's no game yet, keep timer at 0 and exit quietly
+    if (!game) {
+      setTimeRemaining(0);
+      return;
+    }
+
     // If ends_at missing, try to derive from started_at + duration_minutes
     let endsAt: number | null = null;
-    if (game?.ends_at) {
+    if (game.ends_at) {
       endsAt = new Date(game.ends_at).getTime();
-    } else if (game?.started_at && game?.duration_minutes) {
+    } else if (game.started_at && game.duration_minutes) {
       endsAt =
         new Date(game.started_at).getTime() + game.duration_minutes * 60 * 1000;
       console.log(
         "⏰ Derived endsAt from started_at + duration_minutes",
         new Date(endsAt).toISOString()
       );
-    } else if (game?.duration_minutes) {
+    } else if (game.duration_minutes) {
       // Fallback: if started_at is missing but duration exists, assume the game
       // just started now so the timer can show for players (helps with flaky server timestamps)
       endsAt = Date.now() + game.duration_minutes * 60 * 1000;
@@ -112,8 +126,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       );
     }
 
-    if (!endsAt) {
-      console.log("⏰ No end time set for game");
+    if (!Number.isFinite(endsAt)) {
+      // Only log an error when a valid game exists but endsAt is invalid
+      console.error("⏰ Invalid endsAt for game:", endsAt, { game });
       setTimeRemaining(0);
       return;
     }
@@ -128,7 +143,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     updateTime();
     const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);
-  }, [game?.ends_at, game?.started_at, game?.duration_minutes]);
+  }, [game?.ends_at, game?.started_at, game?.duration_minutes, game]);
 
   // Find target player
   const targetPlayer = players.find((p) => {
@@ -138,28 +153,107 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     return p.role === "hunter" && p.id !== currentPlayer?.id;
   });
 
-  // Calculate distance and direction to target
-  const targetInfo =
-    targetPlayer &&
-    geo.latitude &&
-    geo.longitude &&
-    targetPlayer.latitude &&
-    targetPlayer.longitude
-      ? {
-          distance: calculateDistance(
-            geo.latitude,
-            geo.longitude,
-            targetPlayer.latitude,
-            targetPlayer.longitude
-          ),
-          bearing: calculateBearing(
-            geo.latitude,
-            geo.longitude,
-            targetPlayer.latitude,
-            targetPlayer.longitude
-          ),
+  // Convenience flags for role checks (used by effects below)
+  const isHunter = currentPlayer?.role === "hunter";
+  const isPrey = currentPlayer?.role === "prey";
+
+  // Calculate distance and direction to target (stable via useMemo)
+  const targetInfo = useMemo(() => {
+    if (
+      !targetPlayer ||
+      !geo.latitude ||
+      !geo.longitude ||
+      !targetPlayer.latitude ||
+      !targetPlayer.longitude
+    )
+      return null;
+
+    return {
+      distance: calculateDistance(
+        geo.latitude,
+        geo.longitude,
+        targetPlayer.latitude,
+        targetPlayer.longitude
+      ),
+      bearing: calculateBearing(
+        geo.latitude,
+        geo.longitude,
+        targetPlayer.latitude,
+        targetPlayer.longitude
+      ),
+    };
+  }, [targetPlayer, geo.latitude, geo.longitude]);
+
+  // Capture cooldown to avoid multiple rapid capture attempts
+  const [captureCooldown, setCaptureCooldown] = useState(false);
+
+  // Auto-request GPS permission when the game starts to help players (graceful: only request when playing and not tracking)
+  useEffect(() => {
+    if (game?.status === "playing" && !geo.isTracking) {
+      // request permission which will start tracking on success
+      geo.requestPermission().then((res) => {
+        if (res === "granted") {
+          try {
+            addNotification("success", "GPS activé", "Position partagée");
+          } catch (e) {
+            /* ignore */
+          }
         }
-      : null;
+      });
+    }
+  }, [game?.status, geo.isTracking, geo, addNotification]);
+
+  // Detect capture: if hunter gets within 2 meters of prey, auto-capture
+  useEffect(() => {
+    if (!isHunter || !targetInfo || !targetPlayer) return;
+    if (captureCooldown) return;
+    if (targetInfo.distance <= 2 && targetPlayer.status === "alive") {
+      setCaptureCooldown(true);
+      (async () => {
+        try {
+          const success = await capturePrey(targetPlayer.id);
+          if (success) {
+            addNotification(
+              "success",
+              "Capture !",
+              "Vous avez capturé la proie"
+            );
+          } else {
+            addNotification(
+              "danger",
+              "Échec",
+              "La tentative de capture a échoué"
+            );
+          }
+        } catch (e) {
+          console.error("Capture attempt failed:", e);
+        }
+      })();
+      // prevent repeat for a few seconds
+      const t = setTimeout(() => setCaptureCooldown(false), 5000);
+      return () => clearTimeout(t);
+    }
+  }, [
+    isHunter,
+    targetInfo,
+    targetPlayer,
+    capturePrey,
+    captureCooldown,
+    addNotification,
+  ]);
+
+  // If timer reaches zero while playing, finish the game and mark the prey as winner (survived)
+  useEffect(() => {
+    if (timeRemaining === 0 && game?.status === "playing") {
+      const prey = players.find((p) => p.role === "prey");
+      (async () => {
+        const res = await finishGame(prey?.id || null);
+        if (res) {
+          addNotification("info", "Temps écoulé", "La partie est terminée");
+        }
+      })();
+    }
+  }, [timeRemaining, game?.status, players, finishGame, addNotification]);
 
   // Handle trap placement
   const handleMapClick = useCallback(
@@ -263,9 +357,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     radius_meters: t.radius_meters,
   }));
 
-  const isHunter = currentPlayer?.role === "hunter";
-  const isPrey = currentPlayer?.role === "prey";
-
+  // isHunter / isPrey defined earlier near target selection
   return (
     <div className="min-h-screen relative overflow-hidden bg-background">
       <GameNotifications
