@@ -78,8 +78,8 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         // ignore if the hook instance changed
       }
     };
-    // Depend on the stable function only to avoid re-running on every geo state update
-  }, [geo, geo.stopTracking]);
+    // This effect should only run on mount and unmount of the component
+  }, []);
 
   // Update position in database
   useEffect(() => {
@@ -96,7 +96,6 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     geo.longitude,
     currentPlayer?.id,
     updatePosition,
-    currentPlayer,
   ]);
 
   // Find target player
@@ -198,7 +197,11 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
   // If timer reaches zero while playing, finish the game and mark the prey as winner (survived)
   useEffect(() => {
-    if ((multiplayer.timerState?.remainingSeconds ?? 0) === 0 && multiplayer.game?.status === "playing") {
+    if (
+      multiplayer.timerState &&
+      multiplayer.timerState.remainingSeconds === 0 &&
+      multiplayer.game?.status === "playing"
+    ) {
       const prey = multiplayer.players.find((p) => p.role === "prey");
       (async () => {
         const res = await finishGame(prey?.id || null);
@@ -369,7 +372,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
       {/* Main grid: left dashboard, right map */}
       <div className="fixed inset-0 pt-16 pb-48 grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="col-span-1 p-4 max-w-md mx-auto">
+        <div className="col-span-1 p-4 max-w-md mx-auto overflow-y-auto">
           {/* role indicator and dashboard */}
           <motion.div
             initial={{ x: -100, opacity: 0 }}
