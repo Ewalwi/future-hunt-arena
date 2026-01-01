@@ -2,6 +2,9 @@
 -- MANHUNT GAME - COMPLETE BACKEND REFACTOR
 -- ============================================
 
+-- Enable pgcrypto to use gen_random_uuid()
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 -- Drop existing tables if they exist
 DROP TABLE IF EXISTS game_events CASCADE;
 DROP TABLE IF EXISTS traps CASCADE;

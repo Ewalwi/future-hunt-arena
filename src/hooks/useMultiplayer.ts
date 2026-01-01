@@ -615,7 +615,7 @@ export const useMultiplayer = () => {
       unsubscribeFromGame(channel);
       timerUnsubscribe?.();
     };
-  }, [game?.id, sessionId]);
+  }, [game?.id, game?.status, sessionId]);
 
   return {
     // State

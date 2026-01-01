@@ -1,44 +1,21 @@
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
 
 interface GameTimerProps {
-  initialSeconds: number;
-  isRunning?: boolean;
-  onComplete?: () => void;
+  remainingSeconds: number;
+  gameDurationSeconds: number;
 }
 
 const GameTimer = ({
-  initialSeconds,
-  isRunning = true,
-  onComplete,
+  remainingSeconds,
+  gameDurationSeconds,
 }: GameTimerProps) => {
-  const [seconds, setSeconds] = useState(initialSeconds);
-
-  // Reset seconds when initialSeconds changes (e.g., new game started)
-  useEffect(() => {
-    setSeconds(initialSeconds);
-  }, [initialSeconds]);
-
-  useEffect(() => {
-    if (!isRunning || initialSeconds <= 0) return;
-
-    const interval = setInterval(() => {
-      setSeconds((prev) => {
-        if (prev <= 1) {
-          onComplete?.();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [isRunning, onComplete, initialSeconds]);
-
-  const minutes = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  const progress = initialSeconds > 0 ? (seconds / initialSeconds) * 100 : 0;
-  const isLow = seconds < 60;
+  const minutes = Math.floor(remainingSeconds / 60);
+  const secs = remainingSeconds % 60;
+  const progress =
+    gameDurationSeconds > 0
+      ? (remainingSeconds / gameDurationSeconds) * 100
+      : 0;
+  const isLow = remainingSeconds < 60;
 
   return (
     <motion.div

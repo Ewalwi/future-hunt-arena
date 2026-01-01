@@ -6,7 +6,7 @@ import LiveGame from "@/components/LiveGame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useClickSound } from "@/hooks/useClickSound";
-import { useMultiplayer } from "@/hooks/useMultiplayer";
+import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -36,7 +36,7 @@ const Index = () => {
   });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  const multiplayer = useMultiplayer();
+  const multiplayer = useMultiplayerContext();
   const {
     game,
     players,
@@ -130,12 +130,7 @@ const Index = () => {
     }
   };
 
-  // Auto transition to playing when game starts
-  useEffect(() => {
-    if (game?.status === "playing" && gameState === "lobby") {
-      setGameState("playing");
-    }
-  }, [game?.status, gameState]);
+
 
   // Map players for lobby
   const lobbyPlayers = players.map((p) => ({
@@ -381,7 +376,7 @@ const Index = () => {
           </motion.div>
         )}
 
-        {gameState === "lobby" && game && (
+        {game?.status === "lobby" && (
           <motion.div
             key="lobby"
             initial={{ opacity: 0, x: 100 }}
@@ -448,7 +443,7 @@ const Index = () => {
           </motion.div>
         )}
 
-        {gameState === "playing" && (
+        {(game?.status === "playing" || game?.status === "finished") && (
           <motion.div
             key="playing"
             initial={{ opacity: 0 }}

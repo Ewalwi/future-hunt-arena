@@ -1,11 +1,11 @@
 import { useClickSound } from "@/hooks/useClickSound";
+import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import {
   calculateBearing,
   calculateDistance,
   useGeolocation,
 } from "@/hooks/useGeolocation";
-import { useMultiplayer } from "@/hooks/useMultiplayer";
-import { motion } from "framer-motion";
+import { m, motion } from "framer-motion";
 import {
   ArrowLeft,
   Clock,
@@ -39,7 +39,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   } | null>(null);
 
   const geo = useGeolocation();
-  const multiplayer = useMultiplayer();
+  const multiplayer = useMultiplayerContext();
   const { notifications, addNotification, dismissNotification } =
     useGameNotifications();
 
@@ -47,14 +47,18 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     game,
     players,
     currentPlayer,
+    events,
+    timerState,
     traps,
     updatePosition,
     placeTrap,
     capturePrey,
     finishGame,
   } = multiplayer;
+  const timeRemaining = timerState?.remainingSeconds ?? 10;
 
-  const { playType } = useClickSound();
+  console.log(multiplayer);
+  const { playType } = useClickSound(); 
 
   // On mount: don't auto-start GPS (better to request on user gesture), but request notification permission
   useEffect(() => {
@@ -95,58 +99,8 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     currentPlayer,
   ]);
 
-  // Calculate time remaining
-  const [timeRemaining, setTimeRemaining] = useState<number>(0);
-
-  useEffect(() => {
-    // If there's no game yet, keep timer at 0 and exit quietly
-    if (!game) {
-      setTimeRemaining(0);
-      return;
-    }
-
-    // If ends_at missing, try to derive from started_at + duration_minutes
-    let endsAt: number | null = null;
-    if (game.ends_at) {
-      endsAt = new Date(game.ends_at).getTime();
-    } else if (game.started_at && game.duration_minutes) {
-      endsAt =
-        new Date(game.started_at).getTime() + game.duration_minutes * 60 * 1000;
-      console.log(
-        "⏰ Derived endsAt from started_at + duration_minutes",
-        new Date(endsAt).toISOString()
-      );
-    } else if (game.duration_minutes) {
-      // Fallback: if started_at is missing but duration exists, assume the game
-      // just started now so the timer can show for players (helps with flaky server timestamps)
-      endsAt = Date.now() + game.duration_minutes * 60 * 1000;
-      console.warn(
-        "⏰ No started_at found; assuming game started now. endsAt:",
-        new Date(endsAt).toISOString()
-      );
-    }
-
-    if (!Number.isFinite(endsAt)) {
-      // Only log an error when a valid game exists but endsAt is invalid
-      console.error("⏰ Invalid endsAt for game:", endsAt, { game });
-      setTimeRemaining(0);
-      return;
-    }
-
-    console.log("⏰ Game ends at:", new Date(endsAt).toISOString());
-
-    const updateTime = () => {
-      const remaining = Math.max(0, endsAt! - Date.now());
-      setTimeRemaining(Math.floor(remaining / 1000));
-    };
-
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, [game?.ends_at, game?.started_at, game?.duration_minutes, game]);
-
   // Find target player
-  const targetPlayer = players.find((p) => {
+  const targetPlayer = multiplayer.players.find((p) => {
     if (currentPlayer?.role === "hunter") {
       return p.role === "prey" && p.status === "alive";
     }
@@ -244,8 +198,8 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
   // If timer reaches zero while playing, finish the game and mark the prey as winner (survived)
   useEffect(() => {
-    if (timeRemaining === 0 && game?.status === "playing") {
-      const prey = players.find((p) => p.role === "prey");
+    if ((multiplayer.timerState?.remainingSeconds ?? 0) === 0 && multiplayer.game?.status === "playing") {
+      const prey = multiplayer.players.find((p) => p.role === "prey");
       (async () => {
         const res = await finishGame(prey?.id || null);
         if (res) {
@@ -253,7 +207,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         }
       })();
     }
-  }, [timeRemaining, game?.status, players, finishGame, addNotification]);
+  }, [multiplayer.timerState?.remainingSeconds, multiplayer.game?.status, multiplayer.players, finishGame, addNotification]);
 
   // Handle trap placement
   const handleMapClick = useCallback(
@@ -338,7 +292,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   };
 
   // Prepare map players
-  const mapPlayers = players
+  const mapPlayers = multiplayer.players
     .filter((p) => p.latitude && p.longitude)
     .map((p) => ({
       id: p.id,
@@ -349,7 +303,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       isCurrentPlayer: p.id === currentPlayer?.id,
     }));
 
-  const mapTraps = traps.map((t) => ({
+  const mapTraps = multiplayer.traps.map((t) => ({
     id: t.id,
     latitude: t.latitude,
     longitude: t.longitude,
@@ -380,7 +334,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           {/* Timer */}
           <div
             className={`px-4 py-2 rounded-lg border-2 ${
-              timeRemaining < 300
+              (multiplayer.timerState?.remainingSeconds ?? 0) < 300
                 ? "border-destructive bg-destructive/20"
                 : "border-primary bg-primary/10"
             }`}
@@ -388,15 +342,19 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
             <div className="flex items-center gap-2">
               <Clock
                 className={`w-4 h-4 ${
-                  timeRemaining < 300 ? "text-destructive" : "text-primary"
+                  (multiplayer.timerState?.remainingSeconds ?? 0) < 300
+                    ? "text-destructive"
+                    : "text-primary"
                 }`}
               />
               <span
                 className={`font-display text-lg ${
-                  timeRemaining < 300 ? "text-destructive" : "text-primary"
+                  (multiplayer.timerState?.remainingSeconds ?? 0) < 300
+                    ? "text-destructive"
+                    : "text-primary"
                 }`}
               >
-                {formatTime(timeRemaining)}
+                {formatTime(multiplayer.timerState?.remainingSeconds ?? 0)}
               </span>
             </div>
           </div>
@@ -404,7 +362,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           {/* Players count */}
           <div className="flex items-center gap-2 text-muted-foreground">
             <Users className="w-4 h-4" />
-            <span className="font-mono text-sm">{players.length}</span>
+            <span className="font-mono text-sm">{multiplayer.players.length}</span>
           </div>
         </div>
       </motion.header>
@@ -457,7 +415,8 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                     }
                   : undefined
               }
-              timeRemaining={timeRemaining}
+              remainingSeconds={multiplayer.timerState?.remainingSeconds ?? 0}
+              gameDurationSeconds={(multiplayer.game?.duration_minutes ?? 0) * 60}
               onUseAbility={() => {
                 if (isHunter) {
                   try {

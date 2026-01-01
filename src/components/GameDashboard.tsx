@@ -13,11 +13,12 @@ interface GameDashboardProps {
     distance: number;
     direction: number;
   };
-  timeRemaining: number;
+  remainingSeconds: number;
+  gameDurationSeconds: number;
   onUseAbility?: () => void;
 }
 
-const GameDashboard = ({ role, target, timeRemaining, onUseAbility }: GameDashboardProps) => {
+const GameDashboard = ({ role, target, remainingSeconds, gameDurationSeconds, onUseAbility }: GameDashboardProps) => {
   return (
     <div className="min-h-screen p-4 cyber-grid">
       <motion.div
@@ -31,7 +32,7 @@ const GameDashboard = ({ role, target, timeRemaining, onUseAbility }: GameDashbo
         </div>
         
         {/* Timer */}
-        <GameTimer initialSeconds={timeRemaining} />
+        <GameTimer remainingSeconds={remainingSeconds} gameDurationSeconds={gameDurationSeconds} />
         
         {/* Radar */}
         <div className="relative p-6 bg-card/30 backdrop-blur-sm border-2 border-primary/30 rounded-xl">
