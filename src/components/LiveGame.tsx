@@ -295,24 +295,40 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   };
 
   // Prepare map players
-  const mapPlayers = multiplayer.players
-    .filter((p) => p.latitude && p.longitude)
-    .map((p) => ({
-      id: p.id,
-      name: p.player_name,
-      latitude: p.latitude!,
-      longitude: p.longitude!,
-      role: p.role as "hunter" | "prey" | "waiting",
-      isCurrentPlayer: p.id === currentPlayer?.id,
-    }));
+  const mapPlayers = useMemo(
+    () =>
+      multiplayer.players
+        .filter((p) => p.latitude && p.longitude)
+        .map((p) => ({
+          id: p.id,
+          name: p.player_name,
+          latitude: p.latitude!,
+          longitude: p.longitude!,
+          role: p.role as "hunter" | "prey" | "waiting",
+          isCurrentPlayer: p.id === currentPlayer?.id,
+        })),
+    [multiplayer.players, currentPlayer?.id]
+  );
 
-  const mapTraps = multiplayer.traps.map((t) => ({
-    id: t.id,
-    latitude: t.latitude,
-    longitude: t.longitude,
-    trap_type: t.trap_type,
-    radius_meters: t.radius_meters,
-  }));
+  const mapTraps = useMemo(
+    () =>
+      multiplayer.traps.map((t) => ({
+        id: t.id,
+        latitude: t.latitude,
+        longitude: t.longitude,
+        trap_type: t.trap_type,
+        radius_meters: t.radius_meters,
+      })),
+    [multiplayer.traps]
+  );
+
+  const currentPosition = useMemo(
+    () =>
+      geo.latitude && geo.longitude
+        ? { latitude: geo.latitude, longitude: geo.longitude }
+        : undefined,
+    [geo.latitude, geo.longitude]
+  );
 
   // isHunter / isPrey defined earlier near target selection
   return (
@@ -371,8 +387,8 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       </motion.header>
 
       {/* Main grid: left dashboard, right map */}
-      <div className="fixed inset-0 pt-16 pb-48 grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="col-span-1 p-4 max-w-md mx-auto overflow-y-auto">
+      <div className="fixed inset-0 pt-16 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="col-span-1 p-4 max-w-md mx-auto overflow-y-auto scrollbar-hide">
           {/* role indicator and dashboard */}
           <motion.div
             initial={{ x: -100, opacity: 0 }}
@@ -515,11 +531,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           <CyberpunkMap
             players={mapPlayers}
             traps={isPrey ? mapTraps : []}
-            currentPosition={
-              geo.latitude && geo.longitude
-                ? { latitude: geo.latitude, longitude: geo.longitude }
-                : undefined
-            }
+            currentPosition={currentPosition}
             onMapClick={handleMapClick}
             showAllPlayers={false}
             currentPlayerRole={currentPlayer?.role as "hunter" | "prey"}
@@ -595,43 +607,18 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         </motion.div>
       )}
 
-      {/* Bottom panel */}
+      {/* Bottom Action Buttons */}
       <motion.div
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="fixed bottom-0 left-0 right-0 z-30 bg-card/90 backdrop-blur-sm border-t-2 border-primary/30"
+        className="fixed bottom-4 right-4 z-30"
       >
-        <div className="p-4 max-w-md mx-auto">
-          {/* GPS Status */}
-          <div className="flex items-center justify-center gap-2 mb-4">
-            <MapPin
-              className={`w-4 h-4 ${
-                geo.isTracking ? "text-neon-green" : "text-destructive"
-              }`}
-            />
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-mono text-muted-foreground">
-                {geo.isTracking
-                  ? `GPS: ${geo.accuracy?.toFixed(0)}m de précision`
-                  : geo.error || "GPS désactivé"}
-              </span>
-              {!geo.isTracking && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => geo.startTracking()}
-                >
-                  Activer GPS
-                </Button>
-              )}
-            </div>
-          </div>
-
+        <div className="flex flex-col gap-3">
           {/* Prey: Show traps panel */}
           {isPrey && (
             <>
               {showTraps ? (
-                <div className="space-y-4">
+                <div className="space-y-3 p-4 bg-card/80 backdrop-blur-sm rounded-lg border-2 border-primary/30">
                   <TrapSelector
                     onSelectTrap={handlePlaceTrap}
                     activeCooldowns={trapCooldowns}
