@@ -253,7 +253,7 @@ const Index = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.8 }}
-              className="mt-16 grid grid-cols-3 gap-6 text-center"
+              className="mt-16 grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-6 text-center"
             >
               {[
                 { icon: Users, label: "MULTIJOUEUR", desc: "2-8 joueurs" },

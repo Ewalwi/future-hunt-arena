@@ -21,23 +21,19 @@ const Radar = ({ targets = [] }: RadarProps) => {
         
         {/* Sweep effect */}
         <motion.div
-          className="absolute top-1/2 left-1/2 w-1/2 h-1 origin-left"
-          style={{
-            background: 'linear-gradient(90deg, hsl(180 100% 50% / 0.8), transparent)',
-          }}
+          className="absolute top-0 left-0 w-full h-full"
           animate={{ rotate: 360 }}
-          transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-        />
-        
-        {/* Sweep trail */}
-        <motion.div
-          className="absolute top-1/2 left-1/2 w-1/2 h-full origin-left -translate-y-1/2"
-          style={{
-            background: 'conic-gradient(from 0deg, hsl(180 100% 50% / 0.3), transparent 60deg)',
-          }}
-          animate={{ rotate: 360 }}
-          transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-        />
+          transition={{ duration: 4, repeat: Infinity, ease: "linear" }}
+        >
+          <div
+            className="absolute top-0 left-1/2 w-1/2 h-full origin-left"
+            style={{
+              background:
+                "linear-gradient(to right, hsl(var(--primary) / 0.2), transparent 50%)",
+              clipPath: "polygon(0 0, 100% 50%, 0 100%)",
+            }}
+          />
+        </motion.div>
         
         {/* Center point */}
         <div className="absolute top-1/2 left-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary pulse-glow" />

@@ -1,11 +1,12 @@
 import { useClickSound } from "@/hooks/useClickSound";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import {
   calculateBearing,
   calculateDistance,
   useGeolocation,
 } from "@/hooks/useGeolocation";
-import { m, motion } from "framer-motion";
+import { AnimatePresence, m, motion } from "framer-motion";
 import {
   ArrowLeft,
   Clock,
@@ -13,6 +14,8 @@ import {
   Eye,
   MapPin,
   Navigation,
+  PanelLeftClose,
+  PanelLeftOpen,
   Shield,
   Users,
   Zap,
@@ -38,7 +41,15 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     lng: number;
   } | null>(null);
 
-  const geo = useGeolocation();
+  const isMobile = useIsMobile();
+  const [isDashboardOpen, setIsDashboardOpen] = useState(true);
+
+  // Auto-close dashboard on mobile by default
+  useEffect(() => {
+    setIsDashboardOpen(!isMobile);
+  }, [isMobile]);
+
+  const geo = useGeolocation(true); // Enable high accuracy from the start
   const multiplayer = useMultiplayerContext();
   const { notifications, addNotification, dismissNotification } =
     useGameNotifications();
@@ -55,62 +66,40 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     capturePrey,
     finishGame,
   } = multiplayer;
-  const timeRemaining = timerState?.remainingSeconds ?? 10;
 
-  console.log(multiplayer);
-  const { playType } = useClickSound(); 
+  const { playType } = useClickSound();
 
-  // On mount: don't auto-start GPS (better to request on user gesture), but request notification permission
+  // On mount: request notification permission
   useEffect(() => {
-    console.log("🌍 LiveGame mounted — GPS can be activated via the UI");
-
-    // Request notification permission (best-effort)
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission();
     }
-
     return () => {
-      console.log("🌍 LiveGame unmounting — stopping GPS tracking");
-      // stopTracking is stable (useCallback) from the hook; guard it just in case
-      try {
-        geo.stopTracking();
-      } catch (e) {
-        // ignore if the hook instance changed
-      }
+      geo.stopTracking();
     };
-    // This effect should only run on mount and unmount of the component
-  }, []);
+  }, [geo]);
 
   // Update position in database
   useEffect(() => {
     if (geo.latitude && geo.longitude && currentPlayer) {
-      console.log("📍 Updating position:", {
-        lat: geo.latitude,
-        lng: geo.longitude,
-        player: currentPlayer.player_name,
-      });
       updatePosition(geo.latitude, geo.longitude);
     }
-  }, [
-    geo.latitude,
-    geo.longitude,
-    currentPlayer?.id,
-    updatePosition,
-  ]);
+  }, [geo.latitude, geo.longitude, currentPlayer?.id, updatePosition]);
 
-  // Find target player
-  const targetPlayer = multiplayer.players.find((p) => {
-    if (currentPlayer?.role === "hunter") {
-      return p.role === "prey" && p.status === "alive";
-    }
-    return p.role === "hunter" && p.id !== currentPlayer?.id;
-  });
+  const targetPlayer = useMemo(
+    () =>
+      players.find((p) => {
+        if (currentPlayer?.role === "hunter") {
+          return p.role === "prey" && p.status === "alive";
+        }
+        return p.role === "hunter" && p.id !== currentPlayer?.id;
+      }),
+    [players, currentPlayer]
+  );
 
-  // Convenience flags for role checks (used by effects below)
   const isHunter = currentPlayer?.role === "hunter";
   const isPrey = currentPlayer?.role === "prey";
 
-  // Calculate distance and direction to target (stable via useMemo)
   const targetInfo = useMemo(() => {
     if (
       !targetPlayer ||
@@ -135,54 +124,38 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         targetPlayer.longitude
       ),
     };
-  }, [targetPlayer, geo.latitude, geo.longitude]);
+  }, [
+    targetPlayer?.latitude,
+    targetPlayer?.longitude,
+    geo.latitude,
+    geo.longitude,
+  ]);
 
-  // Capture cooldown to avoid multiple rapid capture attempts
   const [captureCooldown, setCaptureCooldown] = useState(false);
 
-  // Auto-request GPS permission when the game starts to help players (graceful: only request when playing and not tracking)
   useEffect(() => {
     if (game?.status === "playing" && !geo.isTracking) {
-      // request permission which will start tracking on success
       geo.requestPermission().then((res) => {
         if (res === "granted") {
-          try {
-            addNotification("success", "GPS activé", "Position partagée");
-          } catch (e) {
-            /* ignore */
-          }
+          addNotification("success", "GPS activé", "Position partagée");
         }
       });
     }
   }, [game?.status, geo.isTracking, geo, addNotification]);
 
-  // Detect capture: if hunter gets within 2 meters of prey, auto-capture
   useEffect(() => {
     if (!isHunter || !targetInfo || !targetPlayer) return;
     if (captureCooldown) return;
     if (targetInfo.distance <= 2 && targetPlayer.status === "alive") {
       setCaptureCooldown(true);
       (async () => {
-        try {
-          const success = await capturePrey(targetPlayer.id);
-          if (success) {
-            addNotification(
-              "success",
-              "Capture !",
-              "Vous avez capturé la proie"
-            );
-          } else {
-            addNotification(
-              "danger",
-              "Échec",
-              "La tentative de capture a échoué"
-            );
-          }
-        } catch (e) {
-          console.error("Capture attempt failed:", e);
+        const success = await capturePrey(targetPlayer.id);
+        if (success) {
+          addNotification("success", "Capture !", "Vous avez capturé la proie");
+        } else {
+          addNotification("danger", "Échec", "La tentative de capture a échoué");
         }
       })();
-      // prevent repeat for a few seconds
       const t = setTimeout(() => setCaptureCooldown(false), 5000);
       return () => clearTimeout(t);
     }
@@ -195,14 +168,12 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     addNotification,
   ]);
 
-  // If timer reaches zero while playing, finish the game and mark the prey as winner (survived)
   useEffect(() => {
     if (
-      multiplayer.timerState &&
-      multiplayer.timerState.remainingSeconds === 0 &&
-      multiplayer.game?.status === "playing"
+      timerState?.remainingSeconds === 0 &&
+      game?.status === "playing"
     ) {
-      const prey = multiplayer.players.find((p) => p.role === "prey");
+      const prey = players.find((p) => p.role === "prey");
       (async () => {
         const res = await finishGame(prey?.id || null);
         if (res) {
@@ -210,26 +181,18 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         }
       })();
     }
-  }, [multiplayer.timerState?.remainingSeconds, multiplayer.game?.status, multiplayer.players, finishGame, addNotification]);
+  }, [timerState?.remainingSeconds, game?.status, players, finishGame, addNotification]);
 
-  // Handle trap placement
   const handleMapClick = useCallback(
     (lat: number, lng: number) => {
-      if (currentPlayer?.role === "prey" && showTraps) {
+      if (isPrey && showTraps) {
         setSelectedTrapLocation({ lat, lng });
       }
     },
-    [currentPlayer?.role, showTraps]
+    [isPrey, showTraps]
   );
 
-  const handlePlaceTrap = async (
-    trapType:
-      | "fake_position"
-      | "radar_jam"
-      | "decoy"
-      | "speed_boost"
-      | "invisibility"
-  ) => {
+  const handlePlaceTrap = async (trapType: any) => {
     if (!selectedTrapLocation) {
       addNotification(
         "warning",
@@ -238,7 +201,6 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       );
       return;
     }
-
     const success = await placeTrap(
       trapType,
       selectedTrapLocation.lat,
@@ -246,15 +208,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       5
     );
     if (success) {
-      addNotification(
-        "success",
-        "Piège déployé",
-        `${trapType} activé avec succès !`
-      );
+      addNotification("success", "Piège déployé", `${trapType} activé !`);
       setSelectedTrapLocation(null);
       setShowTraps(false);
-
-      // Set cooldown
       const cooldowns: Record<string, number> = {
         fake_position: 60,
         radar_jam: 90,
@@ -262,14 +218,10 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         speed_boost: 180,
         invisibility: 300,
       };
-      setTrapCooldowns((prev) => ({
-        ...prev,
-        [trapType]: cooldowns[trapType],
-      }));
+      setTrapCooldowns((prev) => ({ ...prev, [trapType]: cooldowns[trapType] }));
     }
   };
 
-  // Update cooldowns
   useEffect(() => {
     const interval = setInterval(() => {
       setTrapCooldowns((prev) => {
@@ -283,21 +235,16 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     return () => clearInterval(interval);
   }, []);
 
-  // Format time
   const formatTime = (seconds: number) => {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
     const s = seconds % 60;
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(
-      2,
-      "0"
-    )}:${String(s).padStart(2, "0")}`;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
-  // Prepare map players
   const mapPlayers = useMemo(
     () =>
-      multiplayer.players
+      players
         .filter((p) => p.latitude && p.longitude)
         .map((p) => ({
           id: p.id,
@@ -307,301 +254,178 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           role: p.role as "hunter" | "prey" | "waiting",
           isCurrentPlayer: p.id === currentPlayer?.id,
         })),
-    [multiplayer.players, currentPlayer?.id]
+    [players, currentPlayer?.id]
   );
 
   const mapTraps = useMemo(
     () =>
-      multiplayer.traps.map((t) => ({
+      traps.map((t) => ({
         id: t.id,
         latitude: t.latitude,
         longitude: t.longitude,
         trap_type: t.trap_type,
         radius_meters: t.radius_meters,
       })),
-    [multiplayer.traps]
+    [traps]
   );
 
   const currentPosition = useMemo(
-    () =>
-      geo.latitude && geo.longitude
-        ? { latitude: geo.latitude, longitude: geo.longitude }
-        : undefined,
+    () => (geo.latitude && geo.longitude ? { latitude: geo.latitude, longitude: geo.longitude } : undefined),
     [geo.latitude, geo.longitude]
   );
 
-  // isHunter / isPrey defined earlier near target selection
   return (
-    <div className="min-h-screen relative overflow-hidden bg-background">
-      <GameNotifications
-        notifications={notifications}
-        onDismiss={dismissNotification}
-      />
+    <div className="min-h-screen h-screen relative overflow-hidden bg-background">
+      <GameNotifications notifications={notifications} onDismiss={dismissNotification} />
+
+      {/* Map Background */}
+      <div className="fixed inset-0 z-0">
+        <CyberpunkMap
+          players={mapPlayers}
+          traps={isPrey ? mapTraps : []}
+          currentPosition={currentPosition}
+          onMapClick={handleMapClick}
+          showAllPlayers={false}
+          currentPlayerRole={currentPlayer?.role as "hunter" | "prey"}
+        />
+      </div>
 
       {/* Header */}
       <motion.header
         initial={{ y: -50, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="fixed top-0 left-0 right-0 z-40 bg-card/80 backdrop-blur-sm border-b border-primary/30"
+        className="fixed top-0 left-0 right-0 z-20 bg-card/80 backdrop-blur-sm border-b border-primary/30"
       >
-        <div className="flex items-center justify-between p-4">
+        <div className="flex items-center justify-between p-2 sm:p-4">
           <Button variant="ghost" size="sm" onClick={onExit}>
             <ArrowLeft className="w-4 h-4 mr-2" />
-            QUITTER
+            <span className="hidden sm:inline">QUITTER</span>
           </Button>
 
-          {/* Timer */}
-          <div
-            className={`px-4 py-2 rounded-lg border-2 ${
-              (multiplayer.timerState?.remainingSeconds ?? 0) < 300
-                ? "border-destructive bg-destructive/20"
-                : "border-primary bg-primary/10"
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <Clock
-                className={`w-4 h-4 ${
-                  (multiplayer.timerState?.remainingSeconds ?? 0) < 300
-                    ? "text-destructive"
-                    : "text-primary"
-                }`}
-              />
-              <span
-                className={`font-display text-lg ${
-                  (multiplayer.timerState?.remainingSeconds ?? 0) < 300
-                    ? "text-destructive"
-                    : "text-primary"
-                }`}
-              >
-                {formatTime(multiplayer.timerState?.remainingSeconds ?? 0)}
-              </span>
-            </div>
+          <div className="px-3 py-1 sm:px-4 sm:py-2 rounded-lg border-2 flex items-center gap-2">
+            <Clock className="w-4 h-4 text-primary" />
+            <span className="font-display text-base sm:text-lg text-primary">
+              {formatTime(timerState?.remainingSeconds ?? 0)}
+            </span>
           </div>
 
-          {/* Players count */}
           <div className="flex items-center gap-2 text-muted-foreground">
             <Users className="w-4 h-4" />
-            <span className="font-mono text-sm">{multiplayer.players.length}</span>
+            <span className="font-mono text-sm">{players.length}</span>
           </div>
         </div>
       </motion.header>
 
-      {/* Main grid: left dashboard, right map */}
-      <div className="fixed inset-0 pt-16 grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="col-span-1 p-4 max-w-md mx-auto overflow-y-auto scrollbar-hide">
-          {/* role indicator and dashboard */}
+      {/* --- Dashboard Panel (Left) --- */}
+      <AnimatePresence>
+        {isDashboardOpen && (
           <motion.div
-            initial={{ x: -100, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            className={`mb-6 px-4 py-3 rounded-lg border-2 backdrop-blur-sm ${
-              isHunter
-                ? "border-neon-red bg-neon-red/10"
-                : "border-neon-green bg-neon-green/10"
-            }`}
+            initial={{ x: "-100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "-100%" }}
+            transition={{ duration: 0.3, ease: "easeInOut" }}
+            className="fixed top-0 left-0 h-full w-full max-w-sm z-30 bg-background/90 backdrop-blur-lg border-r border-primary/20 flex flex-col"
           >
-            <div className="flex items-center gap-3">
-              {isHunter ? (
-                <Crosshair className="w-6 h-6 text-neon-red" />
-              ) : (
-                <Eye className="w-6 h-6 text-neon-green" />
-              )}
-              <div>
-                <div
-                  className={`font-display text-sm ${
-                    isHunter ? "text-neon-red" : "text-neon-green"
-                  }`}
-                >
-                  {isHunter ? "CHASSEUR" : "PROIE"}
-                </div>
-                <div className="text-xs text-muted-foreground font-mono">
-                  {isHunter
-                    ? "Traquez la proie"
-                    : `Survivez ${game?.duration_minutes || ""} min`}
-                </div>
-              </div>
-            </div>
-          </motion.div>
-
-          <div className="space-y-6">
-            <GameDashboard
-              role={isHunter ? "hunter" : "prey"}
-              target={
-                targetInfo
-                  ? {
-                      name: targetPlayer!.player_name,
-                      distance: targetInfo.distance,
-                      direction: targetInfo.bearing,
-                    }
-                  : undefined
-              }
-              remainingSeconds={multiplayer.timerState?.remainingSeconds ?? 0}
-              gameDurationSeconds={(multiplayer.game?.duration_minutes ?? 0) * 60}
-              onUseAbility={() => {
-                if (isHunter) {
-                  try {
-                    playType("scan");
-                  } catch (e) {
-                    console.error(e);
-                  }
-                  addNotification(
-                    "info",
-                    "Scan lancé",
-                    "Recherche de la proie en cours..."
-                  );
-                }
-              }}
-            />
-
-            {/* Traps panel (kept here for prey) */}
-            <div className="p-4 bg-card/50 rounded-lg border-2">
-              {/* GPS Status */}
-              <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex-grow overflow-y-auto p-4 pt-20 scrollbar-hide space-y-4">
+              {/* Role Indicator */}
+              <div
+                className={`px-4 py-3 rounded-lg border-2 ${
+                  isHunter ? "border-neon-red bg-neon-red/10" : "border-neon-green bg-neon-green/10"
+                }`}
+              >
                 <div className="flex items-center gap-3">
-                  <MapPin
-                    className={`w-4 h-4 ${
-                      geo.isTracking ? "text-neon-green" : "text-destructive"
-                    }`}
-                  />
-                  <span className="text-xs font-mono text-muted-foreground">
-                    {geo.isTracking
-                      ? `GPS: ${geo.accuracy?.toFixed(0)}m`
-                      : geo.error || "GPS désactivé"}
-                  </span>
+                  {isHunter ? <Crosshair className="w-6 h-6 text-neon-red" /> : <Eye className="w-6 h-6 text-neon-green" />}
+                  <div>
+                    <div className={`font-display text-sm ${isHunter ? "text-neon-red" : "text-neon-green"}`}>
+                      {isHunter ? "CHASSEUR" : "PROIE"}
+                    </div>
+                    <div className="text-xs text-muted-foreground font-mono">
+                      {isHunter ? "Traquez la proie" : `Survivez ${game?.duration_minutes || ""} min`}
+                    </div>
+                  </div>
                 </div>
-                {!geo.isTracking && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => geo.startTracking()}
-                  >
-                    Activer GPS
-                  </Button>
-                )}
               </div>
 
-              {isPrey && (
-                <div>
-                  {showTraps ? (
-                    <div className="space-y-3">
-                      <TrapSelector
-                        onSelectTrap={handlePlaceTrap}
-                        activeCooldowns={trapCooldowns}
-                        canPlaceTraps={!!selectedTrapLocation || !!geo.latitude}
-                      />
-                      {!selectedTrapLocation && geo.latitude && (
-                        <Button
-                          variant="ghost"
-                          className="w-full"
-                          onClick={() =>
-                            setSelectedTrapLocation({
-                              lat: geo.latitude!,
-                              lng: geo.longitude!,
-                            })
-                          }
-                        >
-                          Utiliser ma position actuelle
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        className="w-full"
-                        onClick={() => setShowTraps(false)}
-                      >
-                        Annuler
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      variant="prey"
-                      size="xl"
-                      className="w-full"
-                      onClick={() => setShowTraps(true)}
-                    >
-                      <Shield className="w-5 h-5 mr-2" />
-                      DÉPLOYER UN PIÈGE
+              {/* Game Dashboard */}
+              <GameDashboard
+                role={isHunter ? "hunter" : "prey"}
+                target={
+                  targetInfo ? { name: targetPlayer!.player_name, distance: targetInfo.distance, direction: targetInfo.bearing } : undefined
+                }
+                remainingSeconds={timerState?.remainingSeconds ?? 0}
+                gameDurationSeconds={(game?.duration_minutes ?? 0) * 60}
+                onUseAbility={() => {
+                  if (isHunter) {
+                    playType("scan");
+                    addNotification("info", "Scan lancé", "Recherche de la proie...");
+                  }
+                }}
+              />
+
+              {/* Traps/GPS Panel */}
+              <div className="p-4 bg-card/50 rounded-lg border-2">
+                <div className="flex items-center justify-between gap-2 mb-4">
+                  <div className="flex items-center gap-3">
+                    <MapPin className={`w-4 h-4 ${geo.isTracking ? "text-neon-green" : "text-destructive"}`} />
+                    <span className="text-xs font-mono text-muted-foreground">
+                      {geo.isTracking ? `GPS: ${geo.accuracy?.toFixed(0)}m` : geo.error || "GPS désactivé"}
+                    </span>
+                  </div>
+                  {!geo.isTracking && (
+                    <Button size="sm" variant="outline" onClick={() => geo.startTracking()}>
+                      Activer
                     </Button>
                   )}
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
 
-        <div className="col-span-1 md:col-span-2 relative">
-          <CyberpunkMap
-            players={mapPlayers}
-            traps={isPrey ? mapTraps : []}
-            currentPosition={currentPosition}
-            onMapClick={handleMapClick}
-            showAllPlayers={false}
-            currentPlayerRole={currentPlayer?.role as "hunter" | "prey"}
-          />
-
-          {/* Selected trap location marker */}
-          {selectedTrapLocation && (
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
-              <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                className="w-8 h-8 rounded-full border-2 border-secondary bg-secondary/30"
-              />
+                {isPrey && (
+                  <div>
+                    {showTraps ? (
+                      <div className="space-y-3">
+                        <TrapSelector onSelectTrap={handlePlaceTrap} activeCooldowns={trapCooldowns} canPlaceTraps={!!selectedTrapLocation || !!geo.latitude} />
+                        {!selectedTrapLocation && geo.latitude && (
+                          <Button variant="ghost" className="w-full" onClick={() => setSelectedTrapLocation({ lat: geo.latitude!, lng: geo.longitude! })}>
+                            Utiliser ma position
+                          </Button>
+                        )}
+                        <Button variant="ghost" className="w-full" onClick={() => setShowTraps(false)}>
+                          Annuler
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button variant="prey" size="lg" className="w-full" onClick={() => setShowTraps(true)}>
+                        <Shield className="w-5 h-5 mr-2" />
+                        DÉPLOYER PIÈGE
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
-          )}
-        </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* --- UI Overlays --- */}
+
+      {/* Dashboard Toggle Button */}
+      <div className="fixed top-16 sm:top-auto sm:bottom-4 left-4 z-40">
+        <Button size="icon" variant="outline" onClick={() => setIsDashboardOpen(!isDashboardOpen)}>
+          {isDashboardOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+        </Button>
       </div>
-
-      {/* Role indicator */}
-      <motion.div
-        initial={{ x: -100, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        className={`fixed top-20 left-4 z-30 px-4 py-3 rounded-lg border-2 backdrop-blur-sm ${
-          isHunter
-            ? "border-neon-red bg-neon-red/10"
-            : "border-neon-green bg-neon-green/10"
-        }`}
-      >
-        <div className="flex items-center gap-3">
-          {isHunter ? (
-            <Crosshair className="w-6 h-6 text-neon-red" />
-          ) : (
-            <Eye className="w-6 h-6 text-neon-green" />
-          )}
-          <div>
-            <div
-              className={`font-display text-sm ${
-                isHunter ? "text-neon-red" : "text-neon-green"
-              }`}
-            >
-              {isHunter ? "CHASSEUR" : "PROIE"}
-            </div>
-            <div className="text-xs text-muted-foreground font-mono">
-              {isHunter
-                ? "Traquez la proie"
-                : `Survivez ${game?.duration_minutes || ""} min`}
-            </div>
-          </div>
-        </div>
-      </motion.div>
 
       {/* Target info (for hunters) */}
       {isHunter && targetInfo && (
         <motion.div
-          initial={{ x: 100, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          className="fixed top-20 right-4 z-30 px-4 py-3 rounded-lg border-2 border-primary/50 bg-card/80 backdrop-blur-sm"
+          initial={{ y: 50, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          className="fixed top-20 right-4 z-10 px-4 py-3 rounded-lg border-2 border-primary/50 bg-card/80 backdrop-blur-sm"
         >
           <div className="flex items-center gap-3">
-            <Navigation
-              className="w-6 h-6 text-primary"
-              style={{ transform: `rotate(${targetInfo.bearing}deg)` }}
-            />
+            <Navigation className="w-6 h-6 text-primary" style={{ transform: `rotate(${targetInfo.bearing}deg)` }} />
             <div>
-              <div className="font-display text-2xl text-primary">
-                {targetInfo.distance}m
-              </div>
-              <div className="text-xs text-muted-foreground font-mono">
-                Direction: {getDirectionLabel(targetInfo.bearing)}
-              </div>
+              <div className="font-display text-2xl text-primary">{targetInfo.distance.toFixed(0)}m</div>
             </div>
           </div>
         </motion.div>
@@ -611,75 +435,21 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       <motion.div
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="fixed bottom-4 right-4 z-30"
+        className="fixed bottom-4 right-4 z-20"
       >
         <div className="flex flex-col gap-3">
-          {/* Prey: Show traps panel */}
-          {isPrey && (
-            <>
-              {showTraps ? (
-                <div className="space-y-3 p-4 bg-card/80 backdrop-blur-sm rounded-lg border-2 border-primary/30">
-                  <TrapSelector
-                    onSelectTrap={handlePlaceTrap}
-                    activeCooldowns={trapCooldowns}
-                    canPlaceTraps={!!selectedTrapLocation || !!geo.latitude}
-                  />
-
-                  {/* Quick-use current GPS position if the user hasn't touched the map */}
-                  {!selectedTrapLocation && geo.latitude && (
-                    <Button
-                      variant="ghost"
-                      className="w-full"
-                      onClick={() =>
-                        setSelectedTrapLocation({
-                          lat: geo.latitude!,
-                          lng: geo.longitude!,
-                        })
-                      }
-                    >
-                      Utiliser ma position actuelle
-                    </Button>
-                  )}
-
-                  <Button
-                    variant="ghost"
-                    className="w-full"
-                    onClick={() => setShowTraps(false)}
-                  >
-                    Annuler
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  variant="prey"
-                  size="xl"
-                  className="w-full"
-                  onClick={() => setShowTraps(true)}
-                >
-                  <Shield className="w-5 h-5 mr-2" />
-                  DÉPLOYER UN PIÈGE
-                </Button>
-              )}
-            </>
+          {isPrey && !showTraps && (
+            <Button variant="prey" size="xl" className="w-full" onClick={() => setShowTraps(true)}>
+              <Shield className="w-5 h-5 mr-2" />
+              DÉPLOYER PIÈGE
+            </Button>
           )}
 
-          {/* Hunter: Show ability */}
           {isHunter && (
-            <Button
-              variant="hunter"
-              size="xl"
-              className="w-full"
+            <Button variant="hunter" size="xl" className="w-full"
               onClick={() => {
-                try {
-                  playType("scan");
-                } catch (e) {
-                  console.error(e);
-                }
-                addNotification(
-                  "info",
-                  "Scan lancé",
-                  "Recherche de la proie en cours..."
-                );
+                playType("scan");
+                addNotification("info", "Scan lancé", "Recherche de la proie...");
               }}
             >
               <Zap className="w-5 h-5 mr-2" />
@@ -688,6 +458,19 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           )}
         </div>
       </motion.div>
+
+      {/* Trap placement instructions */}
+      {showTraps && isPrey && (
+        <motion.div
+          initial={{ y: 20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-10 p-3 bg-card/80 backdrop-blur-sm rounded-lg border border-primary/30"
+        >
+          <p className="text-sm text-center font-mono">
+            {selectedTrapLocation ? "Confirmez le type de piège" : "Touchez la carte pour placer un piège"}
+          </p>
+        </motion.div>
+      )}
     </div>
   );
 };
