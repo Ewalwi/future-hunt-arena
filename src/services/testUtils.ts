@@ -267,6 +267,7 @@ export const getBackendHealth = async (): Promise<{
 
 // Export for use in dev console
 if (typeof window !== "undefined") {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (window as any).__backendTests = {
     testDatabaseConnection,
     testCodeGeneration,

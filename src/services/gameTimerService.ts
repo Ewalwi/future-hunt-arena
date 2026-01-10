@@ -120,7 +120,7 @@ export const checkAndFinishExpiredGame = async (
       .eq("status", "alive")
       .maybeSingle();
 
-    let winnerId: string | null = preyPlayer?.id || null;
+    const winnerId: string | null = preyPlayer?.id || null;
 
     // Update game status
     const { error: gameError } = await supabase
@@ -238,7 +238,7 @@ export const subscribeToGameTimer = (
         filter: `id=eq.${gameId}`,
       },
       (payload) => {
-        const newGame = payload.new as any;
+        const newGame = payload.new;
         currentEndsAt = newGame.ends_at;
         const state = getTimerState(gameId, newGame.ends_at);
         onTimerUpdate(state);

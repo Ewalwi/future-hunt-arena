@@ -99,7 +99,7 @@ export const isWithinRadius = (
  * Update player position in database
  * Uses throttling to avoid excessive database writes
  */
-let lastPositionUpdate: Record<string, number> = {};
+const lastPositionUpdate: Record<string, number> = {};
 const POSITION_UPDATE_THROTTLE_MS = 3000; // 3 seconds
 
 export const updatePlayerPosition = async (

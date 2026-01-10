@@ -1,11 +1,11 @@
 import { useMultiplayer } from "@/hooks/useMultiplayer";
 import { createContext, useContext } from "react";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const MultiplayerContext = createContext<ReturnType<typeof useMultiplayer>>(
-  null as any
+  null
 );
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useMultiplayerContext = () => {
   const context = useContext(MultiplayerContext);
   if (!context) {

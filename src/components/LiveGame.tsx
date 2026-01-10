@@ -6,6 +6,7 @@ import {
   calculateDistance,
   useGeolocation,
 } from "@/hooks/useGeolocation";
+import { Trap } from "@/services/realtimeSyncService";
 import { AnimatePresence, m, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -231,7 +232,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     [isPrey, showTraps]
   );
 
-  const handlePlaceTrap = async (trapType: string) => {
+  const handlePlaceTrap = async (trapType: Trap["trap_type"]) => {
     if (!selectedTrapLocation) {
       addNotification(
         "warning",
