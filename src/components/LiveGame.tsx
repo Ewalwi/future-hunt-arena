@@ -45,12 +45,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   } | null>(null);
 
   const isMobile = useIsMobile();
-  const [isDashboardOpen, setIsDashboardOpen] = useState(true);
+  const [isDashboardOpen, setIsDashboardOpen] = React.useState(() => !isMobile); // Initialize based on mobile state
 
-  // Auto-close dashboard on mobile by default
-  useEffect(() => {
-    setIsDashboardOpen(!isMobile);
-  }, [isMobile]);
+  // No need for effect - state is initialized correctly
 
   const geo = useGeolocation(true); // Enable high accuracy from the start
   const multiplayer = useMultiplayerContext();

@@ -187,6 +187,19 @@ export const subscribeToGameTimer = (
 ): (() => void) => {
   let intervalId: number | null = null;
   let currentEndsAt: string | null = null;
+  let isPageVisible = true;
+
+  // Handle page visibility changes to prevent timer drift on mobile
+  const handleVisibilityChange = () => {
+    isPageVisible = !document.hidden;
+    if (isPageVisible && currentEndsAt) {
+      // Recalculate when page becomes visible again
+      const state = getTimerState(gameId, currentEndsAt);
+      onTimerUpdate(state);
+    }
+  };
+
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 
   // Initial fetch
   const fetchGameData = async () => {
@@ -209,9 +222,10 @@ export const subscribeToGameTimer = (
 
   fetchGameData();
 
-  // Update every second
+  // Update every second - recalculate from ends_at to avoid drift
   intervalId = window.setInterval(() => {
     if (currentEndsAt) {
+      // Always recalculate from current time for accuracy
       const state = getTimerState(gameId, currentEndsAt);
       onTimerUpdate(state);
 
@@ -255,6 +269,7 @@ export const subscribeToGameTimer = (
     if (intervalId !== null) {
       clearInterval(intervalId);
     }
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
     supabase.removeChannel(channel);
   };
 };

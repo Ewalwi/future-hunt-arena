@@ -691,15 +691,6 @@ export const useMultiplayer = () => {
     const channel = subscribeToGame(game.id, callbacks);
     realtimeChannelRef.current = channel;
 
-    // Subscribe to timer
-    if (game.status === "playing") {
-      timerUnsubscribeRef.current = subscribeToGameTimer(
-        game.id,
-        (state) => setTimerState(state),
-        (winnerId) => finishGame(winnerId || null)
-      );
-    }
-
     // Cleanup
     return () => {
       console.log("🔌 Cleaning up realtime");
@@ -707,12 +698,36 @@ export const useMultiplayer = () => {
         unsubscribeFromGame(realtimeChannelRef.current);
         realtimeChannelRef.current = null;
       }
+    };
+  }, [game?.id]); // Only re-subscribe if game ID changes
+
+  // Separate effect for timer subscription based on game status
+  useEffect(() => {
+    // Cleanup previous timer
+    if (timerUnsubscribeRef.current) {
+      timerUnsubscribeRef.current();
+      timerUnsubscribeRef.current = null;
+    }
+
+    // Subscribe to timer if game is playing
+    if (game?.status === "playing" && game?.id) {
+      console.log("⏰ Starting timer subscription for game:", game.id);
+      timerUnsubscribeRef.current = subscribeToGameTimer(
+        game.id,
+        (state) => setTimerState(state),
+        (winnerId) => finishGame(winnerId || null)
+      );
+    }
+
+    // Cleanup on unmount or status change
+    return () => {
       if (timerUnsubscribeRef.current) {
+        console.log("⏰ Cleaning up timer subscription");
         timerUnsubscribeRef.current();
         timerUnsubscribeRef.current = null;
       }
     };
-  }, [game?.id]); // Only re-subscribe if game ID changes
+  }, [game?.status, game?.id, finishGame]);
 
   return {
     // State
