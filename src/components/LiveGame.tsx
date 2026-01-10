@@ -45,7 +45,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   } | null>(null);
 
   const isMobile = useIsMobile();
-  const [isDashboardOpen, setIsDashboardOpen] = React.useState(() => !isMobile); // Initialize based on mobile state
+  const [isDashboardOpen, setIsDashboardOpen] = useState(() => !isMobile); // Initialize based on mobile state
 
   // No need for effect - state is initialized correctly
 
