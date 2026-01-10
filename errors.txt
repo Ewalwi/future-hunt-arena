@@ -1,8 +1,0 @@
-liveGame line 291: Type 'Player[]' is not assignable to type 'MapPlayer[]'.
-  Property 'name' is missing in type 'Player' but required in type 'MapPlayer'.
-
-  //
-useMultiplayer line 677: React Hook useEffect has missing dependencies: 'finishGame' and 'game'. Either include them or remove the dependency array.
-line 394 React Hook useCallback has a missing dependency: 'capturePrey'. Either include it or remove the dependency array.
-
-cyberpunkMap line 217/294 Cannot find name 'decoys'.

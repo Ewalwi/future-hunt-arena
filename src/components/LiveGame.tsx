@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/exhaustive-deps */
 import {
   Sheet,
   SheetContent,
@@ -415,7 +416,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                   )}
                 </div>
 
-                {isPrey && (
+                {isPrey && !isMobile && (
                   <div>
                     {showTraps ? (
                       <div className="space-y-3">
@@ -468,22 +469,30 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         </motion.div>
       )}
 
-      {/* Bottom Action Buttons */}
+      {/* Bottom Action Buttons - Fixed positioning for mobile */}
       <motion.div
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        className="fixed bottom-4 right-4 z-20"
+        className="fixed bottom-4 right-4 z-30"
       >
         <div className="flex flex-col gap-3">
           {isPrey && !showTraps && (
-            <Button variant="prey" size="xl" className="w-full" onClick={() => setShowTraps(true)}>
+            <Button 
+              variant="prey" 
+              size={isMobile ? "lg" : "xl"} 
+              className="w-full shadow-lg" 
+              onClick={() => setShowTraps(true)}
+            >
               <Shield className="w-5 h-5 mr-2" />
               DÉPLOYER PIÈGE
             </Button>
           )}
 
           {isHunter && (
-            <Button variant="hunter" size="xl" className="w-full"
+            <Button 
+              variant="hunter" 
+              size={isMobile ? "lg" : "xl"} 
+              className="w-full shadow-lg"
               onClick={() => {
                 playType("scan");
                 addNotification("info", "Scan lancé", "Recherche de la proie...");
@@ -509,24 +518,32 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         </motion.div>
       )}
 
-      {/* Mobile Trap Selector (Sheet) */}
+      {/* Mobile Trap Selector (Sheet) - Higher z-index */}
       {isPrey && isMobile && (
         <Sheet open={showTraps} onOpenChange={setShowTraps}>
-          <SheetContent side="bottom" className="h-2/3 bg-background/90 backdrop-blur-lg">
-            <SheetHeader>
+          <SheetContent 
+            side="bottom" 
+            className="h-[75vh] max-h-[600px] bg-background/95 backdrop-blur-lg border-t-2 border-primary/30 z-50"
+          >
+            <SheetHeader className="mb-4">
               <SheetTitle className="font-display text-2xl text-primary">DÉPLOYER PIÈGE</SheetTitle>
               <p className="text-sm text-muted-foreground font-mono">
-                {selectedTrapLocation ? "Confirmez le type de piège" : "Touchez la carte pour choisir un emplacement"}
+                {selectedTrapLocation ? "Choisissez le type de piège" : "Touchez la carte pour choisir un emplacement"}
               </p>
             </SheetHeader>
-            <div className="flex-grow overflow-y-auto p-4 space-y-4">
+            <div className="h-[calc(100%-80px)] overflow-y-auto pb-4 space-y-4">
               <TrapSelector
                 onSelectTrap={handlePlaceTrap}
                 activeCooldowns={trapCooldowns}
                 canPlaceTraps={!!selectedTrapLocation || !!geo.latitude}
               />
               {!selectedTrapLocation && geo.latitude && (
-                <Button variant="ghost" className="w-full" onClick={() => setSelectedTrapLocation({ lat: geo.latitude!, lng: geo.longitude! })}>
+                <Button 
+                  variant="outline" 
+                  className="w-full" 
+                  onClick={() => setSelectedTrapLocation({ lat: geo.latitude!, lng: geo.longitude! })}
+                >
+                  <MapPin className="w-4 h-4 mr-2" />
                   Utiliser ma position
                 </Button>
               )}

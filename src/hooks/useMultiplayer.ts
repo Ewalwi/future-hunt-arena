@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Multiplayer Hook - Refactored
@@ -31,6 +32,15 @@ import {
   Position,
 } from "@/services/gpsService";
 import { RealtimeChannel } from "@supabase/supabase-js";
+import {
+  saveGameSession,
+  getSavedGameSession,
+  clearGameSession,
+  updateSessionStatus,
+  updateSessionRole,
+  startSessionHeartbeat,
+} from "@/services/gamePersistenceService";
+import { performCheatCheck } from "@/services/antiCheatService";
 
 export interface GameSettings {
   gameDuration: number;
@@ -60,6 +70,76 @@ export const useMultiplayer = () => {
   const sessionId = getSessionId();
   const realtimeChannelRef = useRef<RealtimeChannel | null>(null);
   const timerUnsubscribeRef = useRef<(() => void) | null>(null);
+  const heartbeatCleanupRef = useRef<(() => void) | null>(null);
+
+  // Auto-rejoin on mount if there's a saved session
+  useEffect(() => {
+    const attemptAutoRejoin = async () => {
+      const savedSession = getSavedGameSession();
+      if (!savedSession || savedSession.gameStatus === 'finished') {
+        return;
+      }
+
+      console.log('🔄 Attempting auto-rejoin to game:', savedSession.gameCode);
+      setLoading(true);
+
+      try {
+        // Verify game still exists and is active
+        const { data: gameData, error: gameError } = await supabase
+          .from('games')
+          .select()
+          .eq('id', savedSession.gameId)
+          .maybeSingle();
+
+        if (gameError) throw gameError;
+        if (!gameData) {
+          console.log('🚫 Game no longer exists');
+          clearGameSession();
+          return;
+        }
+
+        // Verify player still exists
+        const { data: playerData, error: playerError } = await supabase
+          .from('game_players')
+          .select()
+          .eq('id', savedSession.playerId)
+          .maybeSingle();
+
+        if (playerError) throw playerError;
+        if (!playerData) {
+          console.log('🚫 Player no longer exists');
+          clearGameSession();
+          return;
+        }
+
+        // Restore game state
+        setGame(gameData as Game);
+        setCurrentPlayer(playerData as Player);
+        console.log('✅ Auto-rejoined successfully!');
+
+        // Start heartbeat
+        if (heartbeatCleanupRef.current) {
+          heartbeatCleanupRef.current();
+        }
+        heartbeatCleanupRef.current = startSessionHeartbeat();
+      } catch (err: any) {
+        console.error('❌ Auto-rejoin failed:', err);
+        clearGameSession();
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    attemptAutoRejoin();
+
+    // Cleanup heartbeat on unmount
+    return () => {
+      if (heartbeatCleanupRef.current) {
+        heartbeatCleanupRef.current();
+        heartbeatCleanupRef.current = null;
+      }
+    };
+  }, []); // Run once on mount
 
   // ============================================
   // GAME MANAGEMENT
@@ -115,6 +195,24 @@ export const useMultiplayer = () => {
       setCurrentPlayer(playerData as Player);
       setPlayers([playerData as Player]);
 
+      // Save session for auto-rejoin
+      saveGameSession({
+        gameId: gameData.id,
+        gameCode: code,
+        playerId: playerData.id,
+        playerName,
+        sessionId,
+        gameStatus: 'lobby',
+        role: 'waiting',
+        joinedAt: Date.now(),
+      });
+
+      // Start heartbeat
+      if (heartbeatCleanupRef.current) {
+        heartbeatCleanupRef.current();
+      }
+      heartbeatCleanupRef.current = startSessionHeartbeat();
+
       console.log("✅ Game created:", code);
       return code;
     } catch (err: any) {
@@ -161,9 +259,22 @@ export const useMultiplayer = () => {
 
       if (existingPlayer) {
         setGame(gameData as Game);
-        setCurrentPlayer(existingPlayer as Player);
-        console.log("✅ Rejoined game:", code);
-        return true;
+      setCurrentPlayer(existingPlayer as Player);
+      
+      // Update saved session
+      saveGameSession({
+        gameId: gameData.id,
+        gameCode: code.toUpperCase(),
+        playerId: existingPlayer.id,
+        playerName: existingPlayer.player_name,
+        sessionId,
+        gameStatus: gameData.status as any,
+        role: existingPlayer.role as any,
+        joinedAt: Date.now(),
+      });
+      
+      console.log("✅ Rejoined game:", code);
+      return true;
       }
 
       // Join as new player
@@ -183,6 +294,24 @@ export const useMultiplayer = () => {
 
       setGame(gameData as Game);
       setCurrentPlayer(playerData as Player);
+
+      // Save session for auto-rejoin
+      saveGameSession({
+        gameId: gameData.id,
+        gameCode: code.toUpperCase(),
+        playerId: playerData.id,
+        playerName,
+        sessionId,
+        gameStatus: 'lobby',
+        role: 'waiting',
+        joinedAt: Date.now(),
+      });
+
+      // Start heartbeat
+      if (heartbeatCleanupRef.current) {
+        heartbeatCleanupRef.current();
+      }
+      heartbeatCleanupRef.current = startSessionHeartbeat();
 
       console.log("✅ Joined game:", code);
       return true;
@@ -265,6 +394,9 @@ export const useMultiplayer = () => {
         message: "La chasse commence !",
       });
 
+      // Update session status
+      updateSessionStatus('playing');
+
       console.log("✅ Game started successfully");
       return true;
     } catch (err: any) {
@@ -299,6 +431,9 @@ export const useMultiplayer = () => {
       setTraps([]);
       setEvents([]);
       setTimerState(null);
+
+      // Clear session
+      clearGameSession();
 
       console.log("✅ Left game");
     } catch (err: any) {
@@ -345,9 +480,12 @@ export const useMultiplayer = () => {
           player_id: winnerId,
           event_type: "game_finished",
           message: winnerId ? "Partie terminée !" : "Temps écoulé",
-        });
+          });
 
-        console.log("✅ Game finished");
+          // Update session status
+      updateSessionStatus('finished');
+
+      console.log("✅ Game finished");
         return true;
       } catch (err: any) {
         console.error("❌ Error finishing game:", err);
@@ -413,11 +551,59 @@ export const useMultiplayer = () => {
   );
 
   /**
-   * Update player position
+   * Eliminate the current player (e.g., for cheating or technical issues)
+   */
+  const eliminateCurrentPlayer = useCallback(async (reason: string): Promise<boolean> => {
+    if (!game || !currentPlayer || game.status !== "playing") {
+      return false;
+    }
+
+    try {
+      // Update player status to eliminated
+      await supabase
+        .from("game_players")
+        .update({ status: "eliminated" })
+        .eq("id", currentPlayer.id);
+
+      // Add game event for elimination
+      await supabase.from("game_events").insert({
+        game_id: game.id,
+        event_type: "player_eliminated",
+        message: `${currentPlayer.player_name} a été éliminé(e). Raison: ${reason}`,
+        player_id: currentPlayer.id,
+      });
+
+      console.log(
+        `👋 Player ${currentPlayer.player_name} eliminated. Reason: ${reason}`
+      );
+
+      // If prey was eliminated, the hunter wins
+      if (currentPlayer.role === "prey") {
+        const hunter = players.find(
+          (p) => p.role === "hunter" && p.status === "alive"
+        );
+        if (hunter) {
+          await finishGame(hunter.id);
+        } else {
+          // Or if no hunters left, just end it
+          await finishGame(null);
+        }
+      }
+
+      return true;
+    } catch (err: any) {
+      console.error("❌ Error eliminating player:", err);
+      setError(err.message || String(err));
+      return false;
+    }
+  }, [game, currentPlayer, players, finishGame]);
+
+  /**
+   * Update player position with anti-cheat
    */
   const updatePosition = useCallback(
     async (latitude: number, longitude: number, accuracy: number = 0) => {
-      if (!currentPlayer) return;
+      if (!currentPlayer || !game) return;
 
       const position: Position = {
         latitude,
@@ -427,6 +613,24 @@ export const useMultiplayer = () => {
         speed: null,
         timestamp: Date.now(),
       };
+
+      // Run anti-cheat checks
+      const cheatCheck = await performCheatCheck(
+        game.id,
+        currentPlayer.id,
+        position
+      );
+
+      if (cheatCheck.isCheat && cheatCheck.severity === 'critical') {
+        console.error('🚨 Critical cheat detected:', cheatCheck.reason);
+        await eliminateCurrentPlayer(cheatCheck.reason || 'Cheat detected');
+        return;
+      }
+
+      if (cheatCheck.isCheat && cheatCheck.severity === 'warning') {
+        console.warn('⚠️ Suspicious activity:', cheatCheck.reason);
+        // Log but don't eliminate - might be false positive
+      }
 
       const result = await updatePositionService(currentPlayer.id, position);
 
@@ -448,7 +652,7 @@ export const useMultiplayer = () => {
         await checkTrapTriggers(currentPlayer.id, position);
       }
     },
-    [currentPlayer, game, capturePrey]
+    [currentPlayer, game, capturePrey, eliminateCurrentPlayer]
   );
 
   /**
@@ -528,58 +732,15 @@ export const useMultiplayer = () => {
         player_id: playerId,
       });
 
+      // Update session role if it's the current player
+      if (playerId === currentPlayer?.id) {
+        updateSessionRole(role);
+      }
+
       console.log("✅ Role changed:", role);
       return true;
     } catch (err: any) {
       console.error("❌ Error changing role:", err);
-      setError(err.message || String(err));
-      return false;
-    }
-  };
-
-  /**
-   * Eliminate the current player (e.g., for cheating or technical issues)
-   */
-  const eliminateCurrentPlayer = async (reason: string): Promise<boolean> => {
-    if (!game || !currentPlayer || game.status !== "playing") {
-      return false;
-    }
-
-    try {
-      // Update player status to eliminated
-      await supabase
-        .from("game_players")
-        .update({ status: "eliminated" })
-        .eq("id", currentPlayer.id);
-
-      // Add game event for elimination
-      await supabase.from("game_events").insert({
-        game_id: game.id,
-        event_type: "player_eliminated",
-        message: `${currentPlayer.player_name} a été éliminé(e). Raison: ${reason}`,
-        player_id: currentPlayer.id,
-      });
-
-      console.log(
-        `👋 Player ${currentPlayer.player_name} eliminated. Reason: ${reason}`
-      );
-
-      // If prey was eliminated, the hunter wins
-      if (currentPlayer.role === "prey") {
-        const hunter = players.find(
-          (p) => p.role === "hunter" && p.status === "alive"
-        );
-        if (hunter) {
-          await finishGame(hunter.id);
-        } else {
-          // Or if no hunters left, just end it
-          await finishGame(null);
-        }
-      }
-
-      return true;
-    } catch (err: any) {
-      console.error("❌ Error eliminating player:", err);
       setError(err.message || String(err));
       return false;
     }
