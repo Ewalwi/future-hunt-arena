@@ -33,7 +33,9 @@ const GameLobby = ({
   onSetRole,
 }: GameLobbyProps) => {
   const minPlayers = 2;
-  const canStart = players.length >= minPlayers;
+  const readyPlayers = players.filter(p => p.role !== "waiting");
+  const allReady = players.length >= minPlayers && readyPlayers.length === players.length;
+  const canStart = allReady;
 
   const handleShare = () => {
     const shareData = {
@@ -138,9 +140,11 @@ const GameLobby = ({
             disabled={!canStart}
           >
             <Play className="w-4 h-4" />
-            {canStart
-              ? "LANCER LA CHASSE"
-              : `${minPlayers - players.length} JOUEUR(S) REQUIS`}
+            {players.length < minPlayers
+              ? `${minPlayers - players.length} JOUEUR(S) REQUIS`
+              : !allReady
+              ? `${players.length - readyPlayers.length} JOUEUR(S) EN ATTENTE`
+              : "LANCER LA CHASSE"}
           </Button>
           <Button variant="outline" size="icon" onClick={onOpenSettings}>
             <Settings className="w-4 h-4" />

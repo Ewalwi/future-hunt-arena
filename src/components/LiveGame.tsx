@@ -1,32 +1,34 @@
-import { useClickSound } from "@/hooks/useClickSound";
-import { useIsMobile } from "@/hooks/use-mobile";
-import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import {
-  calculateBearing,
-  calculateDistance,
-  useGeolocation,
-} from "@/hooks/useGeolocation";
-import { Trap } from "@/services/realtimeSyncService";
-import { AnimatePresence, m, motion } from "framer-motion";
-import {
-  ArrowLeft,
-  Clock,
-  Crosshair,
-  Eye,
-  MapPin,
-  Navigation,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Shield,
-  Users,
-  Zap,
-} from "lucide-react";
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { 
+  ArrowLeft, 
+  Clock, 
+  Crosshair, 
+  Eye, 
+  MapPin, 
+  Navigation, 
+  PanelLeftClose, 
+  PanelLeftOpen, 
+  Shield, 
+  Users, 
+  Zap 
+} from "lucide-react";
 import CyberpunkMap from "./CyberpunkMap";
 import GameDashboard from "./GameDashboard";
 import GameNotifications, { useGameNotifications } from "./GameNotifications";
 import TrapSelector from "./TrapSelector";
 import { Button } from "./ui/button";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useGeolocation, calculateDistance, calculateBearing } from "@/hooks/useGeolocation";
+import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
+import { useClickSound } from "@/hooks/useClickSound";
+import type { Trap } from "@/services/realtimeSyncService";
 
 interface LiveGameProps {
   onExit: () => void;
@@ -178,7 +180,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         }
       });
     }
-  }, [game?.status, geo.isTracking, geo, addNotification]);
+  }, [game?.status]); // Simplified dependency
 
   useEffect(() => {
     if (!isHunter || !targetInfo || !targetPlayer) return;
@@ -500,7 +502,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       </motion.div>
 
       {/* Trap placement instructions */}
-      {showTraps && isPrey && (
+      {showTraps && isPrey && !isMobile && (
         <motion.div
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
@@ -510,6 +512,35 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
             {selectedTrapLocation ? "Confirmez le type de piège" : "Touchez la carte pour placer un piège"}
           </p>
         </motion.div>
+      )}
+
+      {/* Mobile Trap Selector (Sheet) */}
+      {isPrey && isMobile && (
+        <Sheet open={showTraps} onOpenChange={setShowTraps}>
+          <SheetContent side="bottom" className="h-2/3 bg-background/90 backdrop-blur-lg">
+            <SheetHeader>
+              <SheetTitle className="font-display text-2xl text-primary">DÉPLOYER PIÈGE</SheetTitle>
+              <p className="text-sm text-muted-foreground font-mono">
+                {selectedTrapLocation ? "Confirmez le type de piège" : "Touchez la carte pour choisir un emplacement"}
+              </p>
+            </SheetHeader>
+            <div className="flex-grow overflow-y-auto p-4 space-y-4">
+              <TrapSelector
+                onSelectTrap={handlePlaceTrap}
+                activeCooldowns={trapCooldowns}
+                canPlaceTraps={!!selectedTrapLocation || !!geo.latitude}
+              />
+              {!selectedTrapLocation && geo.latitude && (
+                <Button variant="ghost" className="w-full" onClick={() => setSelectedTrapLocation({ lat: geo.latitude!, lng: geo.longitude! })}>
+                  Utiliser ma position
+                </Button>
+              )}
+              <Button variant="ghost" className="w-full" onClick={() => setShowTraps(false)}>
+                Annuler
+              </Button>
+            </div>
+          </SheetContent>
+        </Sheet>
       )}
     </div>
   );

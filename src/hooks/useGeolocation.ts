@@ -5,7 +5,7 @@
  * and error handling
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getGPSOptions } from "@/services/gpsService";
 
 export type PermissionState = "granted" | "denied" | "prompt" | "unknown";
@@ -37,7 +37,7 @@ export const useGeolocation = (
   });
 
   const [watchId, setWatchId] = useState<number | null>(null);
-  const [timeoutRetryCount, setTimeoutRetryCount] = useState(0);
+  const timeoutRetryCount = useRef(0);
   const MAX_TIMEOUT_RETRIES = 3;
 
   /**
@@ -64,8 +64,8 @@ export const useGeolocation = (
     const id = navigator.geolocation.watchPosition(
       (position) => {
         // Reset retry count on success
-        if (timeoutRetryCount > 0) {
-          setTimeoutRetryCount(0);
+        if (timeoutRetryCount.current > 0) {
+          timeoutRetryCount.current = 0;
         }
 
         setState((prev) => ({
@@ -82,8 +82,8 @@ export const useGeolocation = (
       },
       (error) => {
         if (error.code === error.TIMEOUT) {
-          const newRetryCount = timeoutRetryCount + 1;
-          setTimeoutRetryCount(newRetryCount);
+          const newRetryCount = timeoutRetryCount.current + 1;
+          timeoutRetryCount.current = newRetryCount;
 
           if (newRetryCount < MAX_TIMEOUT_RETRIES) {
             console.warn(
@@ -131,7 +131,7 @@ export const useGeolocation = (
 
     setWatchId(id);
     setState((prev) => ({ ...prev, isTracking: true }));
-  }, [enableHighAccuracy, isGameActive, timeoutRetryCount]);
+  }, [enableHighAccuracy, isGameActive]);
 
   /**
    * Stop GPS tracking
@@ -276,14 +276,24 @@ export const useGeolocation = (
     };
   }, [watchId]);
 
-  return {
-    ...state,
-    startTracking,
-    stopTracking,
-    requestPermission,
-    getCurrentPosition,
-    isGPSAvailable,
-  };
+  return useMemo(
+    () => ({
+      ...state,
+      startTracking,
+      stopTracking,
+      requestPermission,
+      getCurrentPosition,
+      isGPSAvailable,
+    }),
+    [
+      state,
+      startTracking,
+      stopTracking,
+      requestPermission,
+      getCurrentPosition,
+      isGPSAvailable,
+    ]
+  );
 };
 
 // Re-export utility functions from gpsService for backward compatibility

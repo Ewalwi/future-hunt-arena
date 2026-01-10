@@ -7,7 +7,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import {
   Game,
@@ -58,8 +58,8 @@ export const useMultiplayer = () => {
   const [timerState, setTimerState] = useState<TimerState | null>(null);
 
   const sessionId = getSessionId();
-  const [realtimeChannel, setRealtimeChannel] =
-    useState<RealtimeChannel | null>(null);
+  const realtimeChannelRef = useRef<RealtimeChannel | null>(null);
+  const timerUnsubscribeRef = useRef<(() => void) | null>(null);
 
   // ============================================
   // GAME MANAGEMENT
@@ -283,8 +283,14 @@ export const useMultiplayer = () => {
     try {
       await supabase.from("game_players").delete().eq("id", currentPlayer.id);
 
-      if (realtimeChannel) {
-        await unsubscribeFromGame(realtimeChannel);
+      if (realtimeChannelRef.current) {
+        await unsubscribeFromGame(realtimeChannelRef.current);
+        realtimeChannelRef.current = null;
+      }
+      
+      if (timerUnsubscribeRef.current) {
+        timerUnsubscribeRef.current();
+        timerUnsubscribeRef.current = null;
       }
 
       setGame(null);
@@ -306,7 +312,7 @@ export const useMultiplayer = () => {
    */
   const finishGame = useCallback(
     async (winnerId: string | null): Promise<boolean> => {
-      if (!game) return false;
+      if (!game?.id) return false;
 
       try {
         const { error: gameError } = await supabase
@@ -349,7 +355,7 @@ export const useMultiplayer = () => {
         return false;
       }
     },
-    [game]
+    [game?.id]
   );
 
   // ============================================
@@ -584,7 +590,25 @@ export const useMultiplayer = () => {
   // ============================================
 
   useEffect(() => {
-    if (!game) return;
+    if (!game?.id) {
+      // Cleanup if no game
+      if (realtimeChannelRef.current) {
+        console.log("🔌 Cleaning up realtime (no game)");
+        unsubscribeFromGame(realtimeChannelRef.current);
+        realtimeChannelRef.current = null;
+      }
+      if (timerUnsubscribeRef.current) {
+        timerUnsubscribeRef.current();
+        timerUnsubscribeRef.current = null;
+      }
+      return;
+    }
+
+    // Don't re-subscribe if already subscribed to this game
+    if (realtimeChannelRef.current) {
+      console.log("🔌 Already subscribed to game:", game.id);
+      return;
+    }
 
     console.log("🔌 Setting up realtime for game:", game.id);
 
@@ -603,7 +627,21 @@ export const useMultiplayer = () => {
     // Setup realtime callbacks
     const callbacks: RealtimeCallbacks = {
       onGameUpdate: (updatedGame) => {
-        setGame(updatedGame);
+        setGame((prevGame) => {
+          if (
+            !prevGame ||
+            prevGame.status !== updatedGame.status ||
+            prevGame.duration_minutes !== updatedGame.duration_minutes ||
+            prevGame.hunter_vision_radius_meters !==
+              updatedGame.hunter_vision_radius_meters ||
+            prevGame.started_at !== updatedGame.started_at ||
+            prevGame.ends_at !== updatedGame.ends_at ||
+            prevGame.winner_id !== updatedGame.winner_id
+          ) {
+            return updatedGame;
+          }
+          return prevGame;
+        });
       },
       onPlayerJoin: (player) => {
         setPlayers((prev) => {
@@ -651,12 +689,11 @@ export const useMultiplayer = () => {
 
     // Subscribe
     const channel = subscribeToGame(game.id, callbacks);
-    setRealtimeChannel(channel);
+    realtimeChannelRef.current = channel;
 
     // Subscribe to timer
-    let timerUnsubscribe: (() => void) | null = null;
     if (game.status === "playing") {
-      timerUnsubscribe = subscribeToGameTimer(
+      timerUnsubscribeRef.current = subscribeToGameTimer(
         game.id,
         (state) => setTimerState(state),
         (winnerId) => finishGame(winnerId || null)
@@ -666,10 +703,16 @@ export const useMultiplayer = () => {
     // Cleanup
     return () => {
       console.log("🔌 Cleaning up realtime");
-      unsubscribeFromGame(channel);
-      timerUnsubscribe?.();
+      if (realtimeChannelRef.current) {
+        unsubscribeFromGame(realtimeChannelRef.current);
+        realtimeChannelRef.current = null;
+      }
+      if (timerUnsubscribeRef.current) {
+        timerUnsubscribeRef.current();
+        timerUnsubscribeRef.current = null;
+      }
     };
-  }, [game, game?.id, game?.status, sessionId, finishGame]);
+  }, [game?.id, sessionId, finishGame]);
 
   return {
     // State
