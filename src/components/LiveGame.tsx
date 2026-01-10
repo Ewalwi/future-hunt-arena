@@ -78,10 +78,8 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission();
     }
-    return () => {
-      geo.stopTracking();
-    };
-  }, [geo]);
+    // No cleanup needed - geo hook manages its own lifecycle
+  }, []); // Empty deps - run once on mount
 
   // Handle GPS cheating/errors
   useEffect(() => {

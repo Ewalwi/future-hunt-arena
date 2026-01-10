@@ -36,7 +36,7 @@ export const useGeolocation = (
     permissionState: "unknown",
   });
 
-  const [watchId, setWatchId] = useState<number | null>(null);
+  const watchIdRef = useRef<number | null>(null);
   const timeoutRetryCount = useRef(0);
   const MAX_TIMEOUT_RETRIES = 3;
 
@@ -129,7 +129,7 @@ export const useGeolocation = (
       options
     );
 
-    setWatchId(id);
+    watchIdRef.current = id;
     setState((prev) => ({ ...prev, isTracking: true }));
   }, [enableHighAccuracy, isGameActive]);
 
@@ -137,13 +137,13 @@ export const useGeolocation = (
    * Stop GPS tracking
    */
   const stopTracking = useCallback(() => {
-    if (watchId !== null) {
-      navigator.geolocation.clearWatch(watchId);
-      setWatchId(null);
+    if (watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
       setState((prev) => ({ ...prev, isTracking: false }));
       console.log("📍 GPS tracking stopped");
     }
-  }, [watchId]);
+  }, []);
 
   /**
    * Request GPS permission
@@ -270,11 +270,13 @@ export const useGeolocation = (
    */
   useEffect(() => {
     return () => {
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
+      if (watchIdRef.current !== null) {
+        console.log("🧹 Cleaning up GPS watch on unmount");
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
       }
     };
-  }, [watchId]);
+  }, []); // Empty deps - only cleanup on unmount
 
   return useMemo(
     () => ({

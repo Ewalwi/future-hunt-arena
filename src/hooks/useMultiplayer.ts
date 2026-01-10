@@ -712,7 +712,7 @@ export const useMultiplayer = () => {
         timerUnsubscribeRef.current = null;
       }
     };
-  }, [game?.id, sessionId, finishGame]);
+  }, [game?.id]); // Only re-subscribe if game ID changes
 
   return {
     // State
