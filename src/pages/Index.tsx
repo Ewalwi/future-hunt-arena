@@ -463,7 +463,12 @@ const Index = () => {
         )}
 
         {game?.status === "finished" && winner && (
-          <>
+          <motion.div
+            key="finished"
+            initial={{ opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+          >
             {winner.id === currentPlayer?.id ? (
               <VictoryScreen
                 winnerName={winner.player_name}
@@ -475,7 +480,7 @@ const Index = () => {
                 onBackToMenu={handleLeaveGame}
               />
             )}
-          </>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

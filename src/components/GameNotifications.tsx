@@ -108,6 +108,7 @@ const GameNotifications = ({
 };
 
 // Hook for managing notifications
+// eslint-disable-next-line react-refresh/only-export-components
 export const useGameNotifications = () => {
   const [notifications, setNotifications] = useState<GameNotification[]>([]);
 

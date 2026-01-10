@@ -9,11 +9,7 @@ interface DefeatScreenProps {
 
 const DefeatScreen = ({ winnerName, onBackToMenu }: DefeatScreenProps) => {
   return (
-    <motion.div
-      key="defeat"
-      initial={{ opacity: 0, scale: 0.8 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.8 }}
+    <div
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/90 backdrop-blur-sm p-6"
     >
       <motion.div
@@ -44,7 +40,7 @@ const DefeatScreen = ({ winnerName, onBackToMenu }: DefeatScreenProps) => {
           RETOUR AU MENU
         </Button>
       </motion.div>
-    </motion.div>
+    </div>
   );
 };
 
