@@ -14,7 +14,7 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <MultiplayerProvider>
-        <BackgroundMusic />
+        <BackgroundMusic src="/audio/futuristic-synthwave.mp3" />
         <Toaster />
         <Sonner />
         <BrowserRouter>

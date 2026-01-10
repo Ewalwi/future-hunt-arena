@@ -2,7 +2,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
 
-const BackgroundMusic = () => {
+const BackgroundMusic = ({ src }: { src: string }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isMuted, setIsMuted] = useState(true);
 
@@ -26,7 +26,7 @@ const BackgroundMusic = () => {
 
   return (
     <>
-      <audio ref={audioRef} src="/audio/futuristic-synthwave.mp3" autoPlay loop playsInline />
+      <audio ref={audioRef} src={src} autoPlay loop playsInline />
       <div className="fixed bottom-4 right-4 z-50">
         <Button variant="ghost" size="icon" onClick={toggleMute}>
           {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}

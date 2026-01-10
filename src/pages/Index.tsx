@@ -5,6 +5,7 @@ import GameSettingsDialog, {
 } from "@/components/GameSettingsDialog";
 import LiveGame from "@/components/LiveGame";
 import VictoryScreen from "@/components/VictoryScreen";
+import BackgroundMusic from "@/components/BackgroundMusic"; // Added import
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useClickSound } from "@/hooks/useClickSound";
@@ -31,6 +32,15 @@ const Index = () => {
   const [playerName, setPlayerName] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [copied, setCopied] = useState(false);
+  const [audioSrc, setAudioSrc] = useState("/audio/futuristic-synthwave.mp3"); // New state for audio source
+
+  useEffect(() => {
+    if (gameState === "menu") {
+      setAudioSrc("/audio/futuristic-synthwave.mp3");
+    } else if (gameState === "lobby" || gameState === "playing") {
+      setAudioSrc("/audio/cyberpunk-futuristic.mp3");
+    }
+  }, [gameState]);
 
   const [gameSettings, setGameSettings] = useState<GameSettings>({
     gameDuration: 30,
@@ -154,6 +164,7 @@ const Index = () => {
 
   return (
     <div className="min-h-screen relative overflow-hidden">
+      <BackgroundMusic src={audioSrc} /> {/* Added BackgroundMusic with dynamic src */}
       {/* Background effects */}
       <div className="fixed inset-0 cyber-grid" />
       <div className="fixed inset-0 bg-gradient-to-b from-background via-background/95 to-background" />
