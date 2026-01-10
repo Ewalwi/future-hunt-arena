@@ -65,6 +65,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     placeTrap,
     capturePrey,
     finishGame,
+    eliminateCurrentPlayer,
   } = multiplayer;
 
   const { playType } = useClickSound();
@@ -79,12 +80,52 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     };
   }, [geo]);
 
+  // Handle GPS cheating/errors
+  useEffect(() => {
+    if (
+      game?.status !== "playing" ||
+      !currentPlayer ||
+      currentPlayer.status !== "alive"
+    ) {
+      return;
+    }
+
+    const handleElimination = async (reason: string) => {
+      await eliminateCurrentPlayer(reason);
+      addNotification(
+        "danger",
+        "Vous avez été éliminé",
+        `Raison: ${reason}`
+      );
+      // The game should transition to the DefeatScreen via the state change
+    };
+
+    if (geo.permissionState === "denied") {
+      handleElimination("Permission GPS refusée");
+    } else if (geo.error?.includes("Échec de la géolocalisation")) {
+      handleElimination("Signal GPS perdu");
+    }
+  }, [
+    geo.permissionState,
+    geo.error,
+    game?.status,
+    currentPlayer,
+    eliminateCurrentPlayer,
+    addNotification,
+  ]);
+
   // Update position in database
   useEffect(() => {
     if (geo.latitude && geo.longitude && currentPlayer) {
       updatePosition(geo.latitude, geo.longitude);
     }
-  }, [geo.latitude, geo.longitude, currentPlayer?.id, updatePosition]);
+  }, [
+    geo.latitude,
+    geo.longitude,
+    currentPlayer,
+    updatePosition,
+    currentPlayer?.id,
+  ]);
 
   const targetPlayer = useMemo(
     () =>
@@ -124,12 +165,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         targetPlayer.longitude
       ),
     };
-  }, [
-    targetPlayer?.latitude,
-    targetPlayer?.longitude,
-    geo.latitude,
-    geo.longitude,
-  ]);
+  }, [targetPlayer, geo.latitude, geo.longitude]);
 
   const [captureCooldown, setCaptureCooldown] = useState(false);
 
@@ -169,10 +205,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   ]);
 
   useEffect(() => {
-    if (
-      timerState?.remainingSeconds === 0 &&
-      game?.status === "playing"
-    ) {
+    if (timerState?.remainingSeconds === 0 && game?.status === "playing") {
       const prey = players.find((p) => p.role === "prey");
       (async () => {
         const res = await finishGame(prey?.id || null);
@@ -181,7 +214,13 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         }
       })();
     }
-  }, [timerState?.remainingSeconds, game?.status, players, finishGame, addNotification]);
+  }, [
+    timerState?.remainingSeconds,
+    game?.status,
+    players,
+    finishGame,
+    addNotification,
+  ]);
 
   const handleMapClick = useCallback(
     (lat: number, lng: number) => {
@@ -192,7 +231,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     [isPrey, showTraps]
   );
 
-  const handlePlaceTrap = async (trapType: any) => {
+  const handlePlaceTrap = async (trapType: string) => {
     if (!selectedTrapLocation) {
       addNotification(
         "warning",

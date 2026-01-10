@@ -1,8 +1,10 @@
+import DefeatScreen from "@/components/DefeatScreen";
 import GameLobby from "@/components/GameLobby";
 import GameSettingsDialog, {
   GameSettings,
 } from "@/components/GameSettingsDialog";
 import LiveGame from "@/components/LiveGame";
+import VictoryScreen from "@/components/VictoryScreen";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useClickSound } from "@/hooks/useClickSound";
@@ -144,6 +146,11 @@ const Index = () => {
         ? ("eliminated" as const)
         : ("winner" as const),
   }));
+
+  const winner = useMemo(() => {
+    if (game?.status !== "finished" || !game.winner_id) return null;
+    return players.find((p) => p.id === game.winner_id);
+  }, [game?.status, game?.winner_id, players]);
 
   return (
     <div className="min-h-screen relative overflow-hidden">
@@ -443,7 +450,7 @@ const Index = () => {
           </motion.div>
         )}
 
-        {(game?.status === "playing" || game?.status === "finished") && (
+        {game?.status === "playing" && (
           <motion.div
             key="playing"
             initial={{ opacity: 0 }}
@@ -453,6 +460,22 @@ const Index = () => {
           >
             <LiveGame onExit={handleLeaveGame} />
           </motion.div>
+        )}
+
+        {game?.status === "finished" && winner && (
+          <>
+            {winner.id === currentPlayer?.id ? (
+              <VictoryScreen
+                winnerName={winner.player_name}
+                onBackToMenu={handleLeaveGame}
+              />
+            ) : (
+              <DefeatScreen
+                winnerName={winner.player_name}
+                onBackToMenu={handleLeaveGame}
+              />
+            )}
+          </>
         )}
       </AnimatePresence>
     </div>

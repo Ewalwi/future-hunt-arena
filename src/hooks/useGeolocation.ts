@@ -37,6 +37,8 @@ export const useGeolocation = (
   });
 
   const [watchId, setWatchId] = useState<number | null>(null);
+  const [timeoutRetryCount, setTimeoutRetryCount] = useState(0);
+  const MAX_TIMEOUT_RETRIES = 3;
 
   /**
    * Start GPS tracking
@@ -61,6 +63,11 @@ export const useGeolocation = (
 
     const id = navigator.geolocation.watchPosition(
       (position) => {
+        // Reset retry count on success
+        if (timeoutRetryCount > 0) {
+          setTimeoutRetryCount(0);
+        }
+
         setState((prev) => ({
           ...prev,
           latitude: position.coords.latitude,
@@ -74,6 +81,24 @@ export const useGeolocation = (
         }));
       },
       (error) => {
+        if (error.code === error.TIMEOUT) {
+          const newRetryCount = timeoutRetryCount + 1;
+          setTimeoutRetryCount(newRetryCount);
+
+          if (newRetryCount < MAX_TIMEOUT_RETRIES) {
+            console.warn(
+              `⌛ GPS timeout, retry #${newRetryCount}/${MAX_TIMEOUT_RETRIES}`
+            );
+            setState((prev) => ({
+              ...prev,
+              error: `Délai GPS dépassé (essai ${newRetryCount})`,
+            }));
+            // Don't stop tracking, let it retry
+            return;
+          }
+        }
+
+        // For other errors or max retries reached
         let errorMessage = "Erreur de géolocalisation";
         let permState: PermissionState = "denied";
 
@@ -87,7 +112,7 @@ export const useGeolocation = (
             permState = "denied";
             break;
           case error.TIMEOUT:
-            errorMessage = "Délai d'attente de géolocalisation dépassé";
+            errorMessage = `Échec de la géolocalisation après ${MAX_TIMEOUT_RETRIES} tentatives`;
             permState = "denied";
             break;
         }
@@ -106,7 +131,7 @@ export const useGeolocation = (
 
     setWatchId(id);
     setState((prev) => ({ ...prev, isTracking: true }));
-  }, [enableHighAccuracy, isGameActive]);
+  }, [enableHighAccuracy, isGameActive, timeoutRetryCount]);
 
   /**
    * Stop GPS tracking
@@ -137,8 +162,8 @@ export const useGeolocation = (
       // Check permissions API if available
       if ("permissions" in navigator) {
         try {
-          const status = await (navigator as any).permissions.query({
-            name: "geolocation",
+          const status = await navigator.permissions.query({
+            name: "geolocation" as PermissionName,
           });
 
           setState((prev) => ({ ...prev, permissionState: status.state }));

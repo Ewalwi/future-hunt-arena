@@ -6,14 +6,14 @@ interface RadarProps {
 
 const Radar = ({ targets = [] }: RadarProps) => {
   return (
-    <div className="relative w-64 h-64 mx-auto">
+    <div className="relative w-full max-w-xs mx-auto aspect-square">
       {/* Radar background */}
       <div className="absolute inset-0 rounded-full bg-card/50 border-2 border-primary/30 overflow-hidden">
         {/* Concentric circles */}
-        <div className="absolute inset-4 rounded-full border border-primary/20" />
-        <div className="absolute inset-8 rounded-full border border-primary/20" />
-        <div className="absolute inset-12 rounded-full border border-primary/20" />
-        <div className="absolute inset-16 rounded-full border border-primary/20" />
+        <div className="absolute inset-[12.5%] rounded-full border border-primary/20" />
+        <div className="absolute inset-[25%] rounded-full border border-primary/20" />
+        <div className="absolute inset-[37.5%] rounded-full border border-primary/20" />
+        <div className="absolute inset-[50%] rounded-full border border-primary/20" />
         
         {/* Cross lines */}
         <div className="absolute top-1/2 left-0 right-0 h-px bg-primary/20" />
@@ -40,21 +40,28 @@ const Radar = ({ targets = [] }: RadarProps) => {
         
         {/* Targets */}
         {targets.map((target, index) => {
-          const x = Math.cos((target.angle * Math.PI) / 180) * target.distance * 100;
-          const y = Math.sin((target.angle * Math.PI) / 180) * target.distance * 100;
+          const x =
+            Math.cos((target.angle * Math.PI) / 180 - Math.PI / 2) *
+            target.distance *
+            50;
+          const y =
+            Math.sin((target.angle * Math.PI) / 180 - Math.PI / 2) *
+            target.distance *
+            50;
           return (
             <motion.div
               key={index}
               className={`absolute w-2 h-2 rounded-full ${
-                target.type === 'hunter' ? 'bg-neon-red' : 'bg-neon-green'
+                target.type === "hunter" ? "bg-neon-red" : "bg-neon-green"
               }`}
               style={{
-                left: `calc(50% + ${x}px)`,
-                top: `calc(50% + ${y}px)`,
-                transform: 'translate(-50%, -50%)',
-                boxShadow: target.type === 'hunter' 
-                  ? '0 0 10px hsl(0 100% 55%)' 
-                  : '0 0 10px hsl(150 100% 45%)',
+                left: `calc(50% + ${y}%)`,
+                top: `calc(50% + ${x}%)`,
+                transform: "translate(-50%, -50%)",
+                boxShadow:
+                  target.type === "hunter"
+                    ? "0 0 10px hsl(0 100% 55%)"
+                    : "0 0 10px hsl(150 100% 45%)",
               }}
               animate={{ scale: [1, 1.5, 1], opacity: [1, 0.5, 1] }}
               transition={{ duration: 1, repeat: Infinity }}

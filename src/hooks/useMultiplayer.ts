@@ -304,50 +304,53 @@ export const useMultiplayer = () => {
   /**
    * Finish game
    */
-  const finishGame = async (winnerId: string | null): Promise<boolean> => {
-    if (!game) return false;
+  const finishGame = useCallback(
+    async (winnerId: string | null): Promise<boolean> => {
+      if (!game) return false;
 
-    try {
-      const { error: gameError } = await supabase
-        .from("games")
-        .update({ status: "finished", winner_id: winnerId })
-        .eq("id", game.id);
+      try {
+        const { error: gameError } = await supabase
+          .from("games")
+          .update({ status: "finished", winner_id: winnerId })
+          .eq("id", game.id);
 
-      if (gameError) throw gameError;
+        if (gameError) throw gameError;
 
-      if (winnerId) {
-        await supabase
-          .from("game_players")
-          .update({ status: "winner" })
-          .eq("id", winnerId);
+        if (winnerId) {
+          await supabase
+            .from("game_players")
+            .update({ status: "winner" })
+            .eq("id", winnerId);
 
-        await supabase
-          .from("game_players")
-          .update({ status: "eliminated" })
-          .neq("id", winnerId)
-          .eq("game_id", game.id);
-      } else {
-        await supabase
-          .from("game_players")
-          .update({ status: "eliminated" })
-          .eq("game_id", game.id);
+          await supabase
+            .from("game_players")
+            .update({ status: "eliminated" })
+            .neq("id", winnerId)
+            .eq("game_id", game.id);
+        } else {
+          await supabase
+            .from("game_players")
+            .update({ status: "eliminated" })
+            .eq("game_id", game.id);
+        }
+
+        await supabase.from("game_events").insert({
+          game_id: game.id,
+          player_id: winnerId,
+          event_type: "game_finished",
+          message: winnerId ? "Partie terminée !" : "Temps écoulé",
+        });
+
+        console.log("✅ Game finished");
+        return true;
+      } catch (err: any) {
+        console.error("❌ Error finishing game:", err);
+        setError(err.message || String(err));
+        return false;
       }
-
-      await supabase.from("game_events").insert({
-        game_id: game.id,
-        player_id: winnerId,
-        event_type: "game_finished",
-        message: winnerId ? "Partie terminée !" : "Temps écoulé",
-      });
-
-      console.log("✅ Game finished");
-      return true;
-    } catch (err: any) {
-      console.error("❌ Error finishing game:", err);
-      setError(err.message || String(err));
-      return false;
-    }
-  };
+    },
+    [game]
+  );
 
   // ============================================
   // PLAYER ACTIONS
@@ -389,7 +392,7 @@ export const useMultiplayer = () => {
         await checkTrapTriggers(currentPlayer.id, position);
       }
     },
-    [currentPlayer, game]
+    [currentPlayer, game, capturePrey]
   );
 
   /**
@@ -440,49 +443,52 @@ export const useMultiplayer = () => {
   /**
    * Capture prey (hunter only)
    */
-  const capturePrey = async (preyId: string): Promise<boolean> => {
-    if (!game || !currentPlayer || currentPlayer.role !== "hunter") {
-      return false;
-    }
+  const capturePrey = useCallback(
+    async (preyId: string): Promise<boolean> => {
+      if (!game || !currentPlayer || currentPlayer.role !== "hunter") {
+        return false;
+      }
 
-    try {
-      // Update prey status
-      await supabase
-        .from("game_players")
-        .update({ status: "eliminated" })
-        .eq("id", preyId);
+      try {
+        // Update prey status
+        await supabase
+          .from("game_players")
+          .update({ status: "eliminated" })
+          .eq("id", preyId);
 
-      // Update hunter as winner
-      await supabase
-        .from("game_players")
-        .update({ status: "winner" })
-        .eq("id", currentPlayer.id);
+        // Update hunter as winner
+        await supabase
+          .from("game_players")
+          .update({ status: "winner" })
+          .eq("id", currentPlayer.id);
 
-      // End game
-      await supabase
-        .from("games")
-        .update({
-          status: "finished",
-          winner_id: currentPlayer.id,
-        })
-        .eq("id", game.id);
+        // End game
+        await supabase
+          .from("games")
+          .update({
+            status: "finished",
+            winner_id: currentPlayer.id,
+          })
+          .eq("id", game.id);
 
-      // Add event
-      await supabase.from("game_events").insert({
-        game_id: game.id,
-        event_type: "prey_captured",
-        message: `${currentPlayer.player_name} a capturé la proie !`,
-        player_id: currentPlayer.id,
-      });
+        // Add event
+        await supabase.from("game_events").insert({
+          game_id: game.id,
+          event_type: "prey_captured",
+          message: `${currentPlayer.player_name} a capturé la proie !`,
+          player_id: currentPlayer.id,
+        });
 
-      console.log("✅ Prey captured");
-      return true;
-    } catch (err: any) {
-      console.error("❌ Error capturing prey:", err);
-      setError(err.message || String(err));
-      return false;
-    }
-  };
+        console.log("✅ Prey captured");
+        return true;
+      } catch (err: any) {
+        console.error("❌ Error capturing prey:", err);
+        setError(err.message || String(err));
+        return false;
+      }
+    },
+    [game, currentPlayer]
+  );
 
   /**
    * Set player role (lobby only)
@@ -520,6 +526,54 @@ export const useMultiplayer = () => {
       return true;
     } catch (err: any) {
       console.error("❌ Error changing role:", err);
+      setError(err.message || String(err));
+      return false;
+    }
+  };
+
+  /**
+   * Eliminate the current player (e.g., for cheating or technical issues)
+   */
+  const eliminateCurrentPlayer = async (reason: string): Promise<boolean> => {
+    if (!game || !currentPlayer || game.status !== "playing") {
+      return false;
+    }
+
+    try {
+      // Update player status to eliminated
+      await supabase
+        .from("game_players")
+        .update({ status: "eliminated" })
+        .eq("id", currentPlayer.id);
+
+      // Add game event for elimination
+      await supabase.from("game_events").insert({
+        game_id: game.id,
+        event_type: "player_eliminated",
+        message: `${currentPlayer.player_name} a été éliminé(e). Raison: ${reason}`,
+        player_id: currentPlayer.id,
+      });
+
+      console.log(
+        `👋 Player ${currentPlayer.player_name} eliminated. Reason: ${reason}`
+      );
+
+      // If prey was eliminated, the hunter wins
+      if (currentPlayer.role === "prey") {
+        const hunter = players.find(
+          (p) => p.role === "hunter" && p.status === "alive"
+        );
+        if (hunter) {
+          await finishGame(hunter.id);
+        } else {
+          // Or if no hunters left, just end it
+          await finishGame(null);
+        }
+      }
+
+      return true;
+    } catch (err: any) {
+      console.error("❌ Error eliminating player:", err);
       setError(err.message || String(err));
       return false;
     }
@@ -615,7 +669,7 @@ export const useMultiplayer = () => {
       unsubscribeFromGame(channel);
       timerUnsubscribe?.();
     };
-  }, [game?.id, game?.status, sessionId]);
+  }, [game, game?.id, game?.status, sessionId, finishGame]);
 
   return {
     // State
@@ -640,5 +694,6 @@ export const useMultiplayer = () => {
     placeTrap,
     capturePrey,
     setPlayerRole,
+    eliminateCurrentPlayer,
   };
 };
