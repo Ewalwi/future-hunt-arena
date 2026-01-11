@@ -6,6 +6,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
+import { applyTrapEffect } from "./trapEffectsService";
 
 export interface Position {
   latitude: number;
@@ -266,7 +267,7 @@ export const checkTrapTriggers = async (
     // Get active traps
     const { data: traps, error } = await supabase
       .from("traps")
-      .select("id, latitude, longitude, radius_meters, game_id, player_id")
+      .select("id, latitude, longitude, radius_meters, game_id, player_id, trap_type, expires_at")
       .eq("is_active", true)
       .gte("expires_at", new Date().toISOString());
 
@@ -301,13 +302,28 @@ export const checkTrapTriggers = async (
           })
           .eq("id", trap.id);
 
-        // Create event
+        // Calculate duration in minutes
+        const now = new Date();
+        const expiresAt = new Date(trap.expires_at);
+        const durationMinutes = Math.max(1, (expiresAt.getTime() - now.getTime()) / 60000);
+
+        // Apply trap effect
+        await applyTrapEffect(
+          trap.trap_type as any,
+          playerId,
+          trap.id,
+          trap.game_id,
+          durationMinutes,
+          { lat: trap.latitude, lng: trap.longitude }
+        );
+
+        // Create event (moved after effect application)
         await supabase.from("game_events").insert({
           game_id: trap.game_id,
           player_id: playerId,
           event_type: "trap_triggered",
-          message: "Vous avez déclenché un piège !",
-          data: { trap_id: trap.id, distance },
+          message: `Vous avez déclenché un piège ${trap.trap_type} !`,
+          data: { trap_id: trap.id, distance, trap_type: trap.trap_type },
         });
       }
     }

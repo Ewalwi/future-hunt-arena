@@ -30,6 +30,12 @@ import { useGeolocation, calculateDistance, calculateBearing } from "@/hooks/use
 import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import { useClickSound } from "@/hooks/useClickSound";
 import type { Player, Trap } from "@/services/realtimeSyncService";
+import { 
+  getActiveEffects, 
+  isPlayerVisible, 
+  isRadarJammed,
+  getDecoyPosition 
+} from "@/services/trapEffectsService";
 
 interface LiveGameProps {
   onExit: () => void;
@@ -190,6 +196,18 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
   const isHunter = currentPlayer?.role === "hunter";
   const isPrey = currentPlayer?.role === "prey";
+
+  // Get active trap effects for current player
+  const activeEffects = useMemo(
+    () => currentPlayer ? getActiveEffects(currentPlayer.id) : [],
+    [currentPlayer?.id, timerState?.remainingSeconds] // Re-check every second
+  );
+
+  // Check if radar is jammed
+  const radarIsJammed = useMemo(
+    () => currentPlayer ? isRadarJammed(currentPlayer.id) : false,
+    [currentPlayer?.id, activeEffects]
+  );
 
   // Alerte de proximité pour la proie
   const prevTargetPlayerRef = useRef<Player | undefined>();
@@ -362,15 +380,28 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     () =>
       players
         .filter((p) => p.latitude && p.longitude)
-        .map((p) => ({
-          id: p.id,
-          name: p.player_name,
-          latitude: p.latitude!,
-          longitude: p.longitude!,
-          role: p.role as "hunter" | "prey" | "waiting",
-          isCurrentPlayer: p.id === currentPlayer?.id,
-        })),
-    [players, currentPlayer?.id]
+        .filter((p) => {
+          // Filter based on trap effects
+          // Chasseur ne voit pas les joueurs invisibles
+          if (isHunter && p.role === "prey") {
+            return isPlayerVisible(p.id, "hunter");
+          }
+          return true;
+        })
+        .map((p) => {
+          const decoyPos = getDecoyPosition(p.id);
+          
+          return {
+            id: p.id,
+            name: p.player_name,
+            // Use decoy position if active, otherwise real position
+            latitude: decoyPos ? decoyPos.lat : p.latitude!,
+            longitude: decoyPos ? decoyPos.lng : p.longitude!,
+            role: p.role as "hunter" | "prey" | "waiting",
+            isCurrentPlayer: p.id === currentPlayer?.id,
+          };
+        }),
+    [players, currentPlayer?.id, isHunter]
   );
 
   const mapTraps = useMemo(
@@ -467,7 +498,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                 role={isHunter ? "hunter" : "prey"}
                 target={
                   // Chasseur : affiche infos complètes de la proie
-                  isHunter && targetInfo 
+                  isHunter && targetInfo && !radarIsJammed
                     ? { name: targetPlayer!.player_name, distance: targetInfo.distance, direction: targetInfo.bearing }
                     // Proie : affiche alerte générique si chasseur proche (sans direction précise)
                     : isPrey && targetPlayer
@@ -483,6 +514,49 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                   }
                 }}
               />
+
+              {/* Active Trap Effects */}
+              {activeEffects.length > 0 && (
+                <div className="p-4 bg-card/50 rounded-lg border-2 border-secondary/30 space-y-2">
+                  <div className="text-xs font-display text-secondary tracking-wide mb-2">
+                    EFFETS ACTIFS
+                  </div>
+                  {activeEffects.map((effect, index) => {
+                    const timeLeft = Math.ceil((effect.expiresAt.getTime() - Date.now()) / 1000);
+                    const icon = getTrapIcon(effect.trapType);
+                    const color = getTrapColor(effect.trapType);
+                    
+                    return (
+                      <div key={index} className={`flex items-center gap-2 p-2 rounded bg-${color}/10 border border-${color}/30`}>
+                        <span className="text-lg">{icon}</span>
+                        <div className="flex-1">
+                          <div className="text-xs font-mono text-foreground">
+                            {getTrapName(effect.trapType)}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {timeLeft}s restant
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Radar Jammed Warning */}
+              {radarIsJammed && isHunter && (
+                <div className="p-4 bg-destructive/10 border-2 border-destructive rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <Radio className="w-5 h-5 text-destructive animate-pulse" />
+                    <div className="text-sm font-display text-destructive">
+                      RADAR BROUILLÉ
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Impossible de détecter la proie
+                  </p>
+                </div>
+              )}
 
               {/* Traps/GPS Panel */}
               <div className="p-4 bg-card/50 rounded-lg border-2">
@@ -646,6 +720,39 @@ function getDirectionLabel(degrees: number): string {
   const directions = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
   const index = Math.round(((degrees + 22.5) % 360) / 45);
   return directions[index % 8];
+}
+
+function getTrapIcon(trapType: string): string {
+  const icons: Record<string, string> = {
+    fake_position: '👻',
+    radar_jam: '📱',
+    decoy: '🎯',
+    speed_boost: '⚡',
+    invisibility: '👁️',
+  };
+  return icons[trapType] || '✨';
+}
+
+function getTrapName(trapType: string): string {
+  const names: Record<string, string> = {
+    fake_position: 'Leurre GPS',
+    radar_jam: 'Brouilleur',
+    decoy: 'Hologramme',
+    speed_boost: 'Boost vitesse',
+    invisibility: 'Invisibilité',
+  };
+  return names[trapType] || trapType;
+}
+
+function getTrapColor(trapType: string): string {
+  const colors: Record<string, string> = {
+    fake_position: 'secondary',
+    radar_jam: 'destructive',
+    decoy: 'primary',
+    speed_boost: 'neon-green',
+    invisibility: 'neon-blue',
+  };
+  return colors[trapType] || 'primary';
 }
 
 export default LiveGame;
