@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { Play, Settings, Share2, Users } from "lucide-react";
 import PlayerCard from "./PlayerCard";
 import { Button } from "./ui/button";
+import { useMemo } from "react"; // Import useMemo
 
 interface Player {
   id: string;
@@ -33,7 +34,7 @@ const GameLobby = ({
   onSetRole,
 }: GameLobbyProps) => {
   const minPlayers = 2;
-  const readyPlayers = players.filter(p => p.role !== "waiting");
+  const readyPlayers = useMemo(() => players.filter(p => p.role !== "waiting"), [players]);
   const allReady = players.length >= minPlayers && readyPlayers.length === players.length;
   const canStart = allReady;
 
@@ -48,6 +49,17 @@ const GameLobby = ({
       navigator.share(shareData);
     }
   };
+
+  const buttonText = useMemo(() => {
+    if (players.length < minPlayers) {
+      return `${minPlayers - players.length} JOUEUR(S) REQUIS`;
+    }
+    if (!allReady) {
+      const playersWaiting = players.length - readyPlayers.length;
+      return `${playersWaiting} JOUEUR(S) EN ATTENTE`;
+    }
+    return "LANCER LA CHASSE";
+  }, [players.length, minPlayers, allReady, readyPlayers.length]);
 
   return (
     <motion.div
@@ -140,11 +152,7 @@ const GameLobby = ({
             disabled={!canStart}
           >
             <Play className="w-4 h-4" />
-            {players.length < minPlayers
-              ? `${minPlayers - players.length} JOUEUR(S) REQUIS`
-              : !allReady
-              ? `${players.length - readyPlayers.length} JOUEUR(S) EN ATTENTE`
-              : "LANCER LA CHASSE"}
+            {buttonText}
           </Button>
           <Button variant="outline" size="icon" onClick={onOpenSettings}>
             <Settings className="w-4 h-4" />

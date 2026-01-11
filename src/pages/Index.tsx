@@ -38,7 +38,12 @@ const Index = () => {
   useEffect(() => {
     if (gameState === "menu") {
       setAudioSrc("/audio/futuristic-synthwave.mp3");
-    } else if (gameState === "lobby" || gameState === "playing") {
+    } else if (gameState === "lobby") {
+      setAudioSrc("/audio/cyberpunk-futuristic.mp3");
+    } else if (gameState === "calibrating") {
+      // Pas de musique - gérée par CalibrationCountdown
+      setAudioSrc("");
+    } else if (gameState === "playing") {
       setAudioSrc("/audio/cyberpunk-futuristic.mp3");
     }
   }, [gameState]);
@@ -104,6 +109,21 @@ const Index = () => {
       toast.error(error || "Partie non trouvée");
     }
   };
+
+  // Sync gameState with game.status for non-host players
+  useEffect(() => {
+    if (!game) return;
+    
+    // If we're in lobby locally but game started on server, transition to calibrating
+    if (gameState === "lobby" && game.status === "playing") {
+      setGameState("calibrating");
+    }
+    
+    // If game finished, handle it
+    if (game.status === "finished" && (gameState === "playing" || gameState === "calibrating")) {
+      // The victory/defeat screen will be shown by the existing logic
+    }
+  }, [game?.status, gameState]);
 
   const handleStartGame = async () => {
     // Pass the settings when starting the game

@@ -24,6 +24,9 @@ const BackgroundMusic = ({ src }: { src: string }) => {
     }
   };
 
+  // Don't render if no source
+  if (!src) return null;
+
   return (
     <>
       <audio ref={audioRef} src={src} autoPlay loop playsInline />
