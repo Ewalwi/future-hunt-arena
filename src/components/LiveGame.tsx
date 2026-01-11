@@ -166,10 +166,12 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   const targetPlayer = useMemo(
     () =>
       players.find((p) => {
+        // Seuls les chasseurs ont une cible (la proie)
         if (currentPlayer?.role === "hunter") {
           return p.role === "prey" && p.status === "alive";
         }
-        return p.role === "hunter" && p.id !== currentPlayer?.id;
+        // La proie n'a PAS de cible
+        return false;
       }),
     [players, currentPlayer]
   );
@@ -498,20 +500,20 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         </Button>
       </div>
 
-      {/* Target info (for hunters) */}
+      {/* Target info (for hunters ONLY) */}
       {isHunter && targetInfo && (
-        <motion.div
-          initial={{ y: 50, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          className="fixed top-20 right-4 z-10 px-4 py-3 rounded-lg border-2 border-primary/50 bg-card/80 backdrop-blur-sm"
-        >
-          <div className="flex items-center gap-3">
-            <Navigation className="w-6 h-6 text-primary" style={{ transform: `rotate(${targetInfo.bearing}deg)` }} />
-            <div>
-              <div className="font-display text-2xl text-primary">{targetInfo.distance.toFixed(0)}m</div>
-            </div>
-          </div>
-        </motion.div>
+      <motion.div
+      initial={{ y: 50, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      className="fixed top-20 right-4 z-10 px-4 py-3 rounded-lg border-2 border-primary/50 bg-card/80 backdrop-blur-sm"
+      >
+      <div className="flex items-center gap-3">
+      <Navigation className="w-6 h-6 text-primary" style={{ transform: `rotate(${targetInfo.bearing}deg)` }} />
+      <div>
+      <div className="font-display text-2xl text-primary">{targetInfo.distance.toFixed(0)}m</div>
+      </div>
+      </div>
+      </motion.div>
       )}
 
       {/* Bottom Action Buttons - Fixed positioning for mobile */}
