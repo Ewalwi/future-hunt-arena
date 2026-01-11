@@ -260,3 +260,56 @@
     scrollbar-width: none; /* Firefox */
   }
 }
+
+/* Mobile optimizations */
+@media (max-width: 768px) {
+  /* Simplify cyber grid on mobile */
+  .cyber-grid {
+    background-image: none;
+    background: rgba(0, 212, 255, 0.02);
+  }
+  
+  /* Reduce glow effects */
+  .neon-text {
+    text-shadow: 0 0 10px hsl(180 100% 50% / 0.5);
+  }
+  
+  .neon-text-magenta {
+    text-shadow: 0 0 10px hsl(300 100% 60% / 0.5);
+  }
+  
+  /* Disable expensive blur on mobile */
+  .blur-2xl,
+  .blur-3xl {
+    filter: none !important;
+  }
+  
+  /* Simplify animations */
+  @keyframes glitch {
+    0%, 100% {
+      transform: translate(0);
+    }
+  }
+  
+  .pulse-glow {
+    animation: none;
+    box-shadow: 0 0 10px hsl(180 100% 50% / 0.5);
+  }
+  
+  /* Reduce scanline effect */
+  .scanline::after {
+    background: none;
+  }
+}
+
+/* Respect user's motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

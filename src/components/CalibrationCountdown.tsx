@@ -1,36 +1,46 @@
-import { motion, AnimatePresence } from "framer-motion";
-import { Satellite, Navigation, MapPin, Radio, AlertCircle, CheckCircle2 } from "lucide-react";
-import { useEffect, useState, useRef } from "react";
+/* eslint-disable react-hooks/exhaustive-deps */
 import { useGeolocation } from "@/hooks/useGeolocation";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  AlertCircle,
+  CheckCircle2,
+  MapPin,
+  Navigation,
+  Radio,
+  Satellite,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 interface CalibrationCountdownProps {
   duration?: number; // Duration in seconds, default 20
   onComplete: () => void;
 }
 
-const CalibrationCountdown = ({ 
-  duration = 20, 
-  onComplete 
+const CalibrationCountdown = ({
+  duration = 20,
+  onComplete,
 }: CalibrationCountdownProps) => {
   const [timeLeft, setTimeLeft] = useState(duration);
   const [progress, setProgress] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [gpsStatus, setGpsStatus] = useState<'requesting' | 'calibrating' | 'ready'>('requesting');
+  const [gpsStatus, setGpsStatus] = useState<
+    "requesting" | "calibrating" | "ready"
+  >("requesting");
   const [accuracyReadings, setAccuracyReadings] = useState<number[]>([]);
   const geo = useGeolocation(true, false); // Enable high accuracy
 
   // Request GPS permission on mount
   useEffect(() => {
     const initGPS = async () => {
-      console.log('🛰️ Requesting GPS permission for calibration...');
+      console.log("🛰️ Requesting GPS permission for calibration...");
       const permission = await geo.requestPermission();
-      
-      if (permission === 'granted') {
-        console.log('✅ GPS permission granted, starting calibration');
-        setGpsStatus('calibrating');
+
+      if (permission === "granted") {
+        console.log("✅ GPS permission granted, starting calibration");
+        setGpsStatus("calibrating");
       } else {
-        console.error('❌ GPS permission denied');
-        setGpsStatus('calibrating'); // Continue anyway, will be handled later
+        console.error("❌ GPS permission denied");
+        setGpsStatus("calibrating"); // Continue anyway, will be handled later
       }
     };
 
@@ -39,17 +49,23 @@ const CalibrationCountdown = ({
 
   // Monitor GPS accuracy
   useEffect(() => {
-    if (geo.accuracy !== null && gpsStatus === 'calibrating') {
-      setAccuracyReadings(prev => [...prev, geo.accuracy!].slice(-10)); // Keep last 10 readings
-      
+    if (geo.accuracy !== null && gpsStatus === "calibrating") {
+      setAccuracyReadings((prev) => [...prev, geo.accuracy!].slice(-10)); // Keep last 10 readings
+
       // Check if GPS is stable (accuracy < 20m and consistent)
       if (accuracyReadings.length >= 5) {
-        const avgAccuracy = accuracyReadings.reduce((a, b) => a + b, 0) / accuracyReadings.length;
-        const isStable = avgAccuracy < 20 && Math.max(...accuracyReadings) - Math.min(...accuracyReadings) < 10;
-        
-        if (isStable && gpsStatus !== 'ready') {
-          console.log('✅ GPS calibrated! Average accuracy:', avgAccuracy.toFixed(1) + 'm');
-          setGpsStatus('ready');
+        const avgAccuracy =
+          accuracyReadings.reduce((a, b) => a + b, 0) / accuracyReadings.length;
+        const isStable =
+          avgAccuracy < 20 &&
+          Math.max(...accuracyReadings) - Math.min(...accuracyReadings) < 10;
+
+        if (isStable && gpsStatus !== "calibrating") {
+          console.log(
+            "✅ GPS calibrated! Average accuracy:",
+            avgAccuracy.toFixed(1) + "m"
+          );
+          setGpsStatus("ready");
         }
       }
     }
@@ -69,7 +85,7 @@ const CalibrationCountdown = ({
 
     const playPromise = audio.play();
     if (playPromise !== undefined) {
-      playPromise.catch(error => {
+      playPromise.catch((error) => {
         console.log("Audio autoplay prevented:", error);
       });
     }
@@ -96,7 +112,7 @@ const CalibrationCountdown = ({
 
     // Set up the interval for the countdown
     const interval = setInterval(() => {
-      setTimeLeft(prev => {
+      setTimeLeft((prev) => {
         // If 1 second or less remains, clear the interval, complete, and return 0.
         if (prev <= 1) {
           clearInterval(interval);
@@ -109,7 +125,9 @@ const CalibrationCountdown = ({
       // Update progress. Math.min ensures it doesn't exceed 100%.
       // We use `timeLeft` directly from the state for progress calculation
       // which will be based on the current `duration` passed.
-      setProgress(prevProgress => Math.min(prevProgress + (100 / duration), 100));
+      setProgress((prevProgress) =>
+        Math.min(prevProgress + 100 / duration, 100)
+      );
     }, 1000);
 
     // Cleanup function to clear the interval when the component unmounts
@@ -117,10 +135,9 @@ const CalibrationCountdown = ({
     return () => clearInterval(interval);
   }, [duration]); // Only duration is a dependency, onComplete is accessed via ref.
 
-
   const getCalibrationMessage = () => {
-    if (gpsStatus === 'requesting') return "DEMANDE D'ACCÈS GPS";
-    if (gpsStatus === 'calibrating') {
+    if (gpsStatus === "requesting") return "DEMANDE D'ACCÈS GPS";
+    if (gpsStatus === "calibrating") {
       if (!geo.latitude) return "RECHERCHE DE SIGNAL";
       if (geo.accuracy && geo.accuracy > 50) return "AMÉLIORATION PRÉCISION";
       if (geo.accuracy && geo.accuracy > 20) return "CALIBRATION EN COURS";
@@ -130,8 +147,8 @@ const CalibrationCountdown = ({
   };
 
   const getSubMessage = () => {
-    if (gpsStatus === 'requesting') return "Autorisation requise...";
-    if (gpsStatus === 'calibrating') {
+    if (gpsStatus === "requesting") return "Autorisation requise...";
+    if (gpsStatus === "calibrating") {
       if (!geo.latitude) return "Connexion aux satellites GPS";
       if (geo.accuracy) {
         return `Précision: ${geo.accuracy.toFixed(0)}m`;
@@ -142,8 +159,10 @@ const CalibrationCountdown = ({
   };
 
   const getGPSStatusIcon = () => {
-    if (gpsStatus === 'requesting') return <AlertCircle className="w-6 h-6 text-yellow-500" />;
-    if (gpsStatus === 'ready') return <CheckCircle2 className="w-6 h-6 text-neon-green" />;
+    if (gpsStatus === "requesting")
+      return <AlertCircle className="w-6 h-6 text-yellow-500" />;
+    if (gpsStatus === "ready")
+      return <CheckCircle2 className="w-6 h-6 text-neon-green" />;
     return null;
   };
 
@@ -157,7 +176,7 @@ const CalibrationCountdown = ({
       >
         {/* Animated background grid */}
         <div className="absolute inset-0 cyber-grid opacity-30" />
-        
+
         {/* Animated circles */}
         <motion.div
           className="absolute inset-0 flex items-center justify-center"
@@ -203,7 +222,7 @@ const CalibrationCountdown = ({
           >
             <div className="absolute inset-0 blur-2xl bg-primary/30 rounded-full" />
             <Satellite className="w-24 h-24 text-primary relative z-10" />
-            
+
             {/* Orbiting icons */}
             {[Navigation, MapPin, Radio].map((Icon, index) => (
               <motion.div
@@ -250,7 +269,7 @@ const CalibrationCountdown = ({
           >
             {/* Glow effect */}
             <div className="absolute inset-0 blur-3xl bg-primary/40 rounded-full scale-150" />
-            
+
             <div className="relative font-display text-8xl text-primary neon-text">
               {Math.floor(timeLeft)}
             </div>
@@ -278,7 +297,7 @@ const CalibrationCountdown = ({
             >
               {getGPSStatusIcon()}
             </motion.div>
-            
+
             <motion.h2
               key={getCalibrationMessage()}
               initial={{ opacity: 0, y: 10 }}
@@ -287,7 +306,7 @@ const CalibrationCountdown = ({
             >
               {getCalibrationMessage()}
             </motion.h2>
-            
+
             <motion.p
               key={getSubMessage()}
               initial={{ opacity: 0 }}
@@ -314,15 +333,27 @@ const CalibrationCountdown = ({
                   {geo.accuracy && (
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Précision:</span>
-                      <span className={geo.accuracy < 20 ? "text-neon-green" : "text-yellow-500"}>
+                      <span
+                        className={
+                          geo.accuracy < 20
+                            ? "text-neon-green"
+                            : "text-yellow-500"
+                        }
+                      >
                         ±{geo.accuracy.toFixed(1)}m
                       </span>
                     </div>
                   )}
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Statut:</span>
-                    <span className={gpsStatus === 'ready' ? "text-neon-green" : "text-yellow-500"}>
-                      {gpsStatus === 'ready' ? 'Calibré' : 'Calibration...'}
+                    <span
+                      className={
+                        gpsStatus === "ready"
+                          ? "text-neon-green"
+                          : "text-yellow-500"
+                      }
+                    >
+                      {gpsStatus === "ready" ? "Calibré" : "Calibration..."}
                     </span>
                   </div>
                 </div>
@@ -345,64 +376,29 @@ const CalibrationCountdown = ({
             />
           </div>
 
-          {/* Signal bars - reflect GPS accuracy */}
+          {/* Signal bars */}
           <div className="flex gap-2">
-            {[1, 2, 3, 4, 5].map((bar) => {
-              // Determine if bar should be lit based on GPS accuracy
-              let isLit = false;
-              if (gpsStatus === 'requesting') {
-                isLit = bar === 1; // Only first bar while requesting
-              } else if (gpsStatus === 'calibrating') {
-                if (!geo.accuracy) {
-                  isLit = bar <= 2; // Two bars while acquiring signal
-                } else if (geo.accuracy > 50) {
-                  isLit = bar <= 2; // Poor accuracy
-                } else if (geo.accuracy > 20) {
-                  isLit = bar <= 3; // Medium accuracy
-                } else {
-                  isLit = bar <= 4; // Good accuracy
-                }
-              } else if (gpsStatus === 'ready') {
-                isLit = true; // All bars lit when ready
-              }
-
-              return (
-                <motion.div
-                  key={bar}
-                  className="w-3 rounded-full bg-primary"
-                  style={{ height: `${bar * 8}px` }}
-                  animate={{
-                    opacity: isLit ? 1 : 0.3,
-                  }}
-                  transition={{ duration: 0.3 }}
-                />
-              );
-            })}
+            {[1, 2, 3, 4, 5].map((bar) => (
+              <motion.div
+                key={bar}
+                className="w-3 rounded-full bg-primary"
+                style={{ height: `${bar * 8}px` }}
+                animate={{
+                  opacity: timeLeft <= duration - bar * 4 ? 1 : 0.3,
+                }}
+                transition={{ duration: 0.3 }}
+              />
+            ))}
           </div>
 
           {/* Bottom text */}
-          <motion.div className="text-center space-y-1">
-            <motion.p
-              animate={{ opacity: [0.5, 1, 0.5] }}
-              transition={{ duration: 2, repeat: Infinity }}
-              className="text-xs text-muted-foreground font-mono"
-            >
-              {gpsStatus === 'requesting' && "VEUILLEZ AUTORISER L'ACCÈS GPS"}
-              {gpsStatus === 'calibrating' && "NE BOUGEZ PAS PENDANT LA CALIBRATION"}
-              {gpsStatus === 'ready' && "GPS CALIBRÉ - PRÊT À COMMENCER"}
-            </motion.p>
-            
-            {geo.error && (
-              <motion.p
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="text-xs text-destructive font-mono flex items-center justify-center gap-2"
-              >
-                <AlertCircle className="w-3 h-3" />
-                {geo.error}
-              </motion.p>
-            )}
-          </motion.div>
+          <motion.p
+            animate={{ opacity: [0.5, 1, 0.5] }}
+            transition={{ duration: 2, repeat: Infinity }}
+            className="text-xs text-muted-foreground font-mono"
+          >
+            NE BOUGEZ PAS PENDANT LA CALIBRATION
+          </motion.p>
         </div>
 
         {/* Corner decorations */}
