@@ -49,8 +49,8 @@ const GameDashboard = ({ role, target, remainingSeconds, gameDurationSeconds, on
             }] : []} 
           />
           
-          {/* Direction indicator */}
-          {target && (
+          {/* Direction indicator - Seulement si direction != 0 (pas pour la proie) */}
+          {target && target.direction !== 0 && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -63,6 +63,24 @@ const GameDashboard = ({ role, target, remainingSeconds, gameDurationSeconds, on
               <span className="font-mono text-sm text-foreground">
                 {target.distance}m - {getDirectionLabel(target.direction)}
               </span>
+            </motion.div>
+          )}
+          
+          {/* Distance seulement (pour la proie en alerte) */}
+          {target && target.direction === 0 && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="mt-4 text-center"
+            >
+              <div className="inline-flex items-center gap-2 px-4 py-2 bg-destructive/20 border-2 border-destructive rounded-lg">
+                <span className="font-display text-lg text-destructive animate-pulse">
+                  ⚠️ DANGER
+                </span>
+                <span className="font-mono text-sm text-foreground">
+                  ~{target.distance.toFixed(0)}m
+                </span>
+              </div>
             </motion.div>
           )}
         </div>

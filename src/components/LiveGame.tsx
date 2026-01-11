@@ -163,21 +163,52 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     updatePosition,
   ]);
 
+  // Calcul de la cible selon le rôle
   const targetPlayer = useMemo(
     () =>
       players.find((p) => {
-        // Seuls les chasseurs ont une cible (la proie)
+        // Chasseur : traque la proie
         if (currentPlayer?.role === "hunter") {
           return p.role === "prey" && p.status === "alive";
         }
-        // La proie n'a PAS de cible
+        // Proie : détecte le chasseur UNIQUEMENT s'il est proche (<20m)
+        if (currentPlayer?.role === "prey") {
+          if (p.role === "hunter" && p.status === "alive" && p.latitude && p.longitude && geo.latitude && geo.longitude) {
+            const distance = calculateDistance(
+              geo.latitude,
+              geo.longitude,
+              p.latitude,
+              p.longitude
+            );
+            return distance <= 20; // Alerte de proximité à 20m
+          }
+        }
         return false;
       }),
-    [players, currentPlayer]
+    [players, currentPlayer, geo.latitude, geo.longitude]
   );
 
   const isHunter = currentPlayer?.role === "hunter";
   const isPrey = currentPlayer?.role === "prey";
+
+  // Alerte de proximité pour la proie
+  const prevTargetPlayerRef = useRef<Player | undefined>();
+  useEffect(() => {
+    if (isPrey && targetPlayer && !prevTargetPlayerRef.current) {
+      // Le chasseur vient d'entrer dans la zone de détection (20m)
+      addNotification(
+        "danger",
+        "⚠️ DANGER PROCHE",
+        "Un chasseur est détecté à proximité !"
+      );
+      
+      // Vibration si supporté
+      if ('vibrate' in navigator) {
+        navigator.vibrate([200, 100, 200]);
+      }
+    }
+    prevTargetPlayerRef.current = targetPlayer;
+  }, [targetPlayer, isPrey, addNotification]);
 
   const targetInfo = useMemo(() => {
     if (
@@ -435,7 +466,13 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
               <GameDashboard
                 role={isHunter ? "hunter" : "prey"}
                 target={
-                  targetInfo ? { name: targetPlayer!.player_name, distance: targetInfo.distance, direction: targetInfo.bearing } : undefined
+                  // Chasseur : affiche infos complètes de la proie
+                  isHunter && targetInfo 
+                    ? { name: targetPlayer!.player_name, distance: targetInfo.distance, direction: targetInfo.bearing }
+                    // Proie : affiche alerte générique si chasseur proche (sans direction précise)
+                    : isPrey && targetPlayer
+                    ? { name: "CHASSEUR", distance: targetInfo?.distance || 0, direction: 0 } // direction 0 = pas de flèche
+                    : undefined
                 }
                 remainingSeconds={timerState?.remainingSeconds ?? 0}
                 gameDurationSeconds={(game?.duration_minutes ?? 0) * 60}
@@ -500,7 +537,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         </Button>
       </div>
 
-      {/* Target info (for hunters ONLY) */}
+      {/* Target info (for hunters ONLY) - Proie voit alerte si chasseur < 20m */}
       {isHunter && targetInfo && (
       <motion.div
       initial={{ y: 50, opacity: 0 }}
