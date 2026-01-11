@@ -15,19 +15,25 @@ const CalibrationCountdown = ({
   const [progress, setProgress] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  // Use a ref to store the onComplete callback to prevent unnecessary re-runs of the effect
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
   useEffect(() => {
     // Create and play audio
     const audio = new Audio("/audio/cyberpunk-futuristic.mp3");
     audio.loop = true;
     audio.volume = 0.6;
-    
+
     const playPromise = audio.play();
     if (playPromise !== undefined) {
       playPromise.catch(error => {
         console.log("Audio autoplay prevented:", error);
       });
     }
-    
+
     audioRef.current = audio;
 
     // Cleanup
@@ -40,21 +46,36 @@ const CalibrationCountdown = ({
   }, []);
 
   useEffect(() => {
+    // If the duration is 0 or less, immediately complete.
+    if (duration <= 0) {
+      setTimeLeft(0);
+      setProgress(100);
+      onCompleteRef.current();
+      return;
+    }
+
+    // Set up the interval for the countdown
     const interval = setInterval(() => {
       setTimeLeft(prev => {
+        // If 1 second or less remains, clear the interval, complete, and return 0.
         if (prev <= 1) {
           clearInterval(interval);
-          onComplete();
+          onCompleteRef.current(); // Use the ref to call the latest onComplete
           return 0;
         }
         return prev - 1;
       });
 
-      setProgress(prev => Math.min(prev + 100 / duration, 100));
+      // Update progress. Math.min ensures it doesn't exceed 100%.
+      // We use `timeLeft` directly from the state for progress calculation
+      // which will be based on the current `duration` passed.
+      setProgress(prevProgress => Math.min(prevProgress + (100 / duration), 100));
     }, 1000);
 
+    // Cleanup function to clear the interval when the component unmounts
+    // or when dependencies (duration) change.
     return () => clearInterval(interval);
-  }, [duration, onComplete]);
+  }, [duration]); // Only duration is a dependency, onComplete is accessed via ref.
 
 
   const getCalibrationMessage = () => {
@@ -176,7 +197,7 @@ const CalibrationCountdown = ({
             <div className="absolute inset-0 blur-3xl bg-primary/40 rounded-full scale-150" />
             
             <div className="relative font-display text-8xl text-primary neon-text">
-              {timeLeft}
+              {Math.floor(timeLeft)}
             </div>
           </motion.div>
 
