@@ -5,6 +5,7 @@ import GameSettingsDialog, {
 } from "@/components/GameSettingsDialog";
 import LiveGame from "@/components/LiveGame";
 import VictoryScreen from "@/components/VictoryScreen";
+import CalibrationCountdown from "@/components/CalibrationCountdown";
 import BackgroundMusic from "@/components/BackgroundMusic"; // Added import
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-type GameState = "menu" | "create" | "join" | "lobby" | "playing";
+type GameState = "menu" | "create" | "join" | "lobby" | "calibrating" | "playing";
 
 const Index = () => {
   const [gameState, setGameState] = useState<GameState>("menu");
@@ -108,8 +109,12 @@ const Index = () => {
     // Pass the settings when starting the game
     const success = await startGame(gameSettings);
     if (success) {
-      setGameState("playing");
+      setGameState("calibrating");
     }
+  };
+
+  const handleCalibrationComplete = () => {
+    setGameState("playing");
   };
 
   const handleLeaveGame = async () => {
@@ -461,7 +466,23 @@ const Index = () => {
           </motion.div>
         )}
 
-        {game?.status === "playing" && (
+
+
+        {game?.status === "playing" && gameState === "calibrating" && (
+          <motion.div
+            key="calibrating"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <CalibrationCountdown 
+              duration={20} 
+              onComplete={handleCalibrationComplete}
+            />
+          </motion.div>
+        )}
+
+        {game?.status === "playing" && gameState === "playing" && (
           <motion.div
             key="playing"
             initial={{ opacity: 0 }}

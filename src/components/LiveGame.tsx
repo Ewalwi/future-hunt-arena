@@ -5,7 +5,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { 
   ArrowLeft, 
@@ -29,7 +29,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useGeolocation, calculateDistance, calculateBearing } from "@/hooks/useGeolocation";
 import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import { useClickSound } from "@/hooks/useClickSound";
-import type { Trap } from "@/services/realtimeSyncService";
+import type { Player, Trap } from "@/services/realtimeSyncService";
 
 interface LiveGameProps {
   onExit: () => void;
@@ -69,7 +69,46 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     eliminateCurrentPlayer,
   } = multiplayer;
 
+  const eliminatePlayerRef = useRef(eliminateCurrentPlayer);
+  const addNotificationRef = useRef(addNotification);
+
+  useEffect(() => {
+    eliminatePlayerRef.current = eliminateCurrentPlayer;
+    addNotificationRef.current = addNotification;
+  });
+
   const { playType } = useClickSound();
+
+  const previousPlayersRef = useRef<Player[]>([]);
+
+  useEffect(() => {
+    if (previousPlayersRef.current.length === 0) {
+      previousPlayersRef.current = players;
+      return;
+    }
+  
+    if (game?.status !== 'playing') {
+        previousPlayersRef.current = players;
+        return;
+    }
+  
+    const previousPlayerIds = new Set(previousPlayersRef.current.map(p => p.id));
+    const currentPlayerIds = new Set(players.map(p => p.id));
+  
+    for (const prevPlayer of previousPlayersRef.current) {
+      if (!currentPlayerIds.has(prevPlayer.id)) {
+        if (prevPlayer.id === currentPlayer?.id) continue;
+  
+        addNotification(
+          "warning",
+          "Joueur déconnecté",
+          `${prevPlayer.player_name} a perdu la connexion.`
+        );
+      }
+    }
+  
+    previousPlayersRef.current = players;
+  }, [players, game?.status, addNotification, currentPlayer?.id]);
 
   // On mount: request notification permission
   useEffect(() => {
@@ -83,15 +122,15 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   useEffect(() => {
     if (
       game?.status !== "playing" ||
-      !currentPlayer ||
+      !currentPlayer?.id ||
       currentPlayer.status !== "alive"
     ) {
       return;
     }
 
     const handleElimination = async (reason: string) => {
-      await eliminateCurrentPlayer(reason);
-      addNotification(
+      await eliminatePlayerRef.current(reason);
+      addNotificationRef.current(
         "danger",
         "Vous avez été éliminé",
         `Raison: ${reason}`
@@ -108,22 +147,20 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     geo.permissionState,
     geo.error,
     game?.status,
-    currentPlayer,
-    eliminateCurrentPlayer,
-    addNotification,
+    currentPlayer?.id,
+    currentPlayer?.status,
   ]);
 
   // Update position in database
   useEffect(() => {
-    if (geo.latitude && geo.longitude && currentPlayer) {
+    if (geo.latitude && geo.longitude && currentPlayer?.id) {
       updatePosition(geo.latitude, geo.longitude);
     }
   }, [
     geo.latitude,
     geo.longitude,
-    currentPlayer,
-    updatePosition,
     currentPlayer?.id,
+    updatePosition,
   ]);
 
   const targetPlayer = useMemo(
@@ -142,11 +179,10 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
   const targetInfo = useMemo(() => {
     if (
-      !targetPlayer ||
+      !targetPlayer?.latitude ||
+      !targetPlayer?.longitude ||
       !geo.latitude ||
-      !geo.longitude ||
-      !targetPlayer.latitude ||
-      !targetPlayer.longitude
+      !geo.longitude
     )
       return null;
 
@@ -164,19 +200,27 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         targetPlayer.longitude
       ),
     };
-  }, [targetPlayer, geo.latitude, geo.longitude]);
+  }, [
+    targetPlayer?.latitude,
+    targetPlayer?.longitude,
+    geo.latitude,
+    geo.longitude,
+  ]);
 
   const [captureCooldown, setCaptureCooldown] = useState(false);
+  const hasRequestedPermissionRef = useRef(false);
 
   useEffect(() => {
-    if (game?.status === "playing" && !geo.isTracking) {
+    if (game?.status === "playing" && !geo.isTracking && !hasRequestedPermissionRef.current) {
+      hasRequestedPermissionRef.current = true;
       geo.requestPermission().then((res) => {
         if (res === "granted") {
-          addNotification("success", "GPS activé", "Position partagée");
+          addNotificationRef.current("success", "GPS activé", "Position partagée");
         }
+        hasRequestedPermissionRef.current = false;
       });
     }
-  }, [game?.status]); // Simplified dependency
+  }, [game?.status, geo.isTracking]);
 
   useEffect(() => {
     if (!isHunter || !targetInfo || !targetPlayer) return;
@@ -186,9 +230,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       (async () => {
         const success = await capturePrey(targetPlayer.id);
         if (success) {
-          addNotification("success", "Capture !", "Vous avez capturé la proie");
+          addNotificationRef.current("success", "Capture !", "Vous avez capturé la proie");
         } else {
-          addNotification("danger", "Échec", "La tentative de capture a échoué");
+          addNotificationRef.current("danger", "Échec", "La tentative de capture a échoué");
         }
       })();
       const t = setTimeout(() => setCaptureCooldown(false), 5000);
@@ -200,7 +244,6 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     targetPlayer,
     capturePrey,
     captureCooldown,
-    addNotification,
   ]);
 
   useEffect(() => {
@@ -209,7 +252,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       (async () => {
         const res = await finishGame(prey?.id || null);
         if (res) {
-          addNotification("info", "Temps écoulé", "La partie est terminée");
+          addNotificationRef.current("info", "Temps écoulé", "La partie est terminée");
         }
       })();
     }
@@ -218,7 +261,6 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     game?.status,
     players,
     finishGame,
-    addNotification,
   ]);
 
   const handleMapClick = useCallback(
@@ -230,35 +272,38 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     [isPrey, showTraps]
   );
 
-  const handlePlaceTrap = async (trapType: Trap["trap_type"]) => {
-    if (!selectedTrapLocation) {
-      addNotification(
-        "warning",
-        "Emplacement requis",
-        "Touchez la carte pour choisir un emplacement"
+  const handlePlaceTrap = useCallback(
+    async (trapType: Trap["trap_type"]) => {
+      if (!selectedTrapLocation) {
+        addNotificationRef.current(
+          "warning",
+          "Emplacement requis",
+          "Touchez la carte pour choisir un emplacement"
+        );
+        return;
+      }
+      const success = await placeTrap(
+        trapType,
+        selectedTrapLocation.lat,
+        selectedTrapLocation.lng,
+        5
       );
-      return;
-    }
-    const success = await placeTrap(
-      trapType,
-      selectedTrapLocation.lat,
-      selectedTrapLocation.lng,
-      5
-    );
-    if (success) {
-      addNotification("success", "Piège déployé", `${trapType} activé !`);
-      setSelectedTrapLocation(null);
-      setShowTraps(false);
-      const cooldowns: Record<string, number> = {
-        fake_position: 60,
-        radar_jam: 90,
-        decoy: 120,
-        speed_boost: 180,
-        invisibility: 300,
-      };
-      setTrapCooldowns((prev) => ({ ...prev, [trapType]: cooldowns[trapType] }));
-    }
-  };
+      if (success) {
+        addNotificationRef.current("success", "Piège déployé", `${trapType} activé !`);
+        setSelectedTrapLocation(null);
+        setShowTraps(false);
+        const cooldowns: Record<string, number> = {
+          fake_position: 60,
+          radar_jam: 90,
+          decoy: 120,
+          speed_boost: 180,
+          invisibility: 300,
+        };
+        setTrapCooldowns((prev) => ({ ...prev, [trapType]: cooldowns[trapType] }));
+      }
+    },
+    [selectedTrapLocation, placeTrap, setTrapCooldowns]
+  );
 
   useEffect(() => {
     const interval = setInterval(() => {

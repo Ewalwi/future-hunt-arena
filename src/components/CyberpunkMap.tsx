@@ -1,5 +1,7 @@
+/* eslint-disable react-hooks/exhaustive-deps */
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import React from "react";
 import { useEffect, useRef, useState } from "react";
 
 interface MapPlayer {
@@ -117,6 +119,12 @@ const CyberpunkMap = ({
   const trapMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const [isReady, setIsReady] = useState(false);
 
+  // Use a ref to hold the latest onMapClick callback
+  const onMapClickRef = useRef(onMapClick);
+  useEffect(() => {
+    onMapClickRef.current = onMapClick;
+  }, [onMapClick]);
+
   // Initialize map
   useEffect(() => {
     if (!mapRef.current || mapInstanceRef.current) return;
@@ -131,7 +139,6 @@ const CyberpunkMap = ({
       zoomControl: false,
     });
 
-    // Cyberpunk dark map style
     L.tileLayer(
       "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
       {
@@ -141,15 +148,13 @@ const CyberpunkMap = ({
       }
     ).addTo(map);
 
-    // Add zoom control
     L.control.zoom({ position: "topright" }).addTo(map);
 
-    // Click handler
-    if (onMapClick) {
-      map.on("click", (e) => {
-        onMapClick(e.latlng.lat, e.latlng.lng);
-      });
-    }
+    map.on("click", (e) => {
+      if (onMapClickRef.current) {
+        onMapClickRef.current(e.latlng.lat, e.latlng.lng);
+      }
+    });
 
     mapInstanceRef.current = map;
     setIsReady(true);
@@ -158,14 +163,13 @@ const CyberpunkMap = ({
       map.remove();
       mapInstanceRef.current = null;
     };
-  }, [currentPosition, onMapClick]);
+  }, []); // Empty dependency array ensures this runs only once
 
   // Center map on current position
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !isReady || !currentPosition) return;
     try {
-      // Ensure map layout is up to date before panning — prevents leaflet internal errors
       map.invalidateSize(false);
       map.setView([currentPosition.latitude, currentPosition.longitude], 16, {
         animate: true,
@@ -176,12 +180,7 @@ const CyberpunkMap = ({
         e
       );
     }
-  }, [
-    currentPosition?.latitude,
-    currentPosition?.longitude,
-    currentPosition,
-    isReady,
-  ]);
+  }, [currentPosition?.latitude, currentPosition?.longitude, isReady]); // Simplified dependencies
 
   // Update player markers
   useEffect(() => {
@@ -193,17 +192,14 @@ const CyberpunkMap = ({
     players.forEach((player) => {
       if (player.latitude === null || player.longitude === null) return;
 
-      // Filter visibility based on role
       if (!showAllPlayers && currentPlayerRole) {
-        // Prey can only see themselves
         if (currentPlayerRole === "prey" && !player.isCurrentPlayer) return;
-        // Hunters can see other hunters but prey only if close
         if (
           currentPlayerRole === "hunter" &&
           player.role === "prey" &&
           !player.isCurrentPlayer
         ) {
-          // Could add distance-based visibility here
+          // Future: Add distance-based visibility here
         }
       }
 
@@ -254,7 +250,6 @@ const CyberpunkMap = ({
       }
     });
 
-    // Remove old markers
     existingIds.forEach((id) => {
       const marker = markersRef.current.get(id);
       if (marker) {
@@ -283,7 +278,6 @@ const CyberpunkMap = ({
           icon: createTrapIcon(trap.trap_type),
         }).addTo(map);
 
-        // Add radius circle
         L.circle(position, {
           radius: trap.radius_meters,
           color: "#ff00ff",
@@ -296,7 +290,6 @@ const CyberpunkMap = ({
       }
     });
 
-    // Remove old markers
     existingIds.forEach((id) => {
       const marker = trapMarkersRef.current.get(id);
       if (marker) {
@@ -312,13 +305,8 @@ const CyberpunkMap = ({
 
       {/* Overlay effects */}
       <div className="absolute inset-0 pointer-events-none">
-        {/* Scanlines */}
         <div className="absolute inset-0 scanline opacity-30" />
-
-        {/* Vignette */}
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-background/50" />
-
-        {/* Corner decorations */}
         <div className="absolute top-2 left-2 w-8 h-8 border-t-2 border-l-2 border-primary" />
         <div className="absolute top-2 right-2 w-8 h-8 border-t-2 border-r-2 border-primary" />
         <div className="absolute bottom-2 left-2 w-8 h-8 border-b-2 border-l-2 border-secondary" />
@@ -336,4 +324,4 @@ const CyberpunkMap = ({
   );
 };
 
-export default CyberpunkMap;
+export default React.memo(CyberpunkMap);

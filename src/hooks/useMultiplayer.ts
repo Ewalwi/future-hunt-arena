@@ -40,7 +40,7 @@ import {
   updateSessionRole,
   startSessionHeartbeat,
 } from "@/services/gamePersistenceService";
-import { performCheatCheck } from "@/services/antiCheatService";
+
 
 export interface GameSettings {
   gameDuration: number;
@@ -614,24 +614,6 @@ export const useMultiplayer = () => {
         timestamp: Date.now(),
       };
 
-      // Run anti-cheat checks
-      const cheatCheck = await performCheatCheck(
-        game.id,
-        currentPlayer.id,
-        position
-      );
-
-      if (cheatCheck.isCheat && cheatCheck.severity === 'critical') {
-        console.error('🚨 Critical cheat detected:', cheatCheck.reason);
-        await eliminateCurrentPlayer(cheatCheck.reason || 'Cheat detected');
-        return;
-      }
-
-      if (cheatCheck.isCheat && cheatCheck.severity === 'warning') {
-        console.warn('⚠️ Suspicious activity:', cheatCheck.reason);
-        // Log but don't eliminate - might be false positive
-      }
-
       const result = await updatePositionService(currentPlayer.id, position);
 
       if (result.success && game?.status === "playing") {
@@ -652,7 +634,7 @@ export const useMultiplayer = () => {
         await checkTrapTriggers(currentPlayer.id, position);
       }
     },
-    [currentPlayer, game, capturePrey, eliminateCurrentPlayer]
+    [currentPlayer, game, capturePrey]
   );
 
   /**
