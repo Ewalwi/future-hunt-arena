@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-hooks/exhaustive-deps */
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -118,6 +119,9 @@ const CyberpunkMap = ({
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
   const trapMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const [isReady, setIsReady] = useState(false);
+  const [deviceOrientation, setDeviceOrientation] = useState<number>(0);
+  const lastZoomRef = useRef<number>(15);
+  const userInteractingRef = useRef<boolean>(false);
 
   // Use a ref to hold the latest onMapClick callback
   const onMapClickRef = useRef(onMapClick);
@@ -139,8 +143,9 @@ const CyberpunkMap = ({
       zoomControl: false,
     });
 
+    // Carte plus claire et visible avec un thème voyager (plus lumineux)
     L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
       {
         attribution: '&copy; <a href="https://carto.com/">CARTO</a>',
         subdomains: "abcd",
@@ -149,6 +154,28 @@ const CyberpunkMap = ({
     ).addTo(map);
 
     L.control.zoom({ position: "topright" }).addTo(map);
+
+    // Tracker les interactions utilisateur pour éviter de réinitialiser le zoom
+    map.on("zoomstart", () => {
+      userInteractingRef.current = true;
+    });
+
+    map.on("zoomend", () => {
+      lastZoomRef.current = map.getZoom();
+      setTimeout(() => {
+        userInteractingRef.current = false;
+      }, 500);
+    });
+
+    map.on("movestart", () => {
+      userInteractingRef.current = true;
+    });
+
+    map.on("moveend", () => {
+      setTimeout(() => {
+        userInteractingRef.current = false;
+      }, 500);
+    });
 
     map.on("click", (e) => {
       if (onMapClickRef.current) {
@@ -163,24 +190,87 @@ const CyberpunkMap = ({
       map.remove();
       mapInstanceRef.current = null;
     };
-  }, []); // Empty dependency array ensures this runs only once
+  }, []);
 
-  // Center map on current position
+  // Gestion de l'orientation du téléphone pour rotation automatique de la map
+  useEffect(() => {
+    if (!isReady) return;
+
+    const handleOrientation = (event: DeviceOrientationEvent) => {
+      if (event.alpha !== null) {
+        // alpha donne l'orientation en degrés (0-360)
+        setDeviceOrientation(event.alpha);
+      }
+    };
+
+    const requestOrientationPermission = async () => {
+      if (typeof DeviceOrientationEvent !== 'undefined' && 
+          typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
+        try {
+          const permission = await (DeviceOrientationEvent as any).requestPermission();
+          if (permission === 'granted') {
+            window.addEventListener('deviceorientation', handleOrientation);
+          }
+        } catch (error) {
+          console.log('Orientation permission denied');
+        }
+      } else {
+        // Pour les navigateurs qui ne nécessitent pas de permission
+        window.addEventListener('deviceorientation', handleOrientation);
+      }
+    };
+
+    requestOrientationPermission();
+
+    return () => {
+      window.removeEventListener('deviceorientation', handleOrientation);
+    };
+  }, [isReady]);
+
+  // Appliquer la rotation de la map selon l'orientation du téléphone
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !isReady) return;
+
+    try {
+      // Rotation du conteneur de la map
+      const mapContainer = map.getContainer();
+      if (mapContainer) {
+        mapContainer.style.transition = 'transform 0.3s ease-out';
+        mapContainer.style.transform = `rotate(${-deviceOrientation}deg)`;
+      }
+    } catch (e) {
+      console.warn("Rotation de la map impossible", e);
+    }
+  }, [deviceOrientation, isReady]);
+
+  // Center map on current position sans réinitialiser le zoom si l'utilisateur a interagi
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !isReady || !currentPosition) return;
+    
     try {
       map.invalidateSize(false);
-      map.setView([currentPosition.latitude, currentPosition.longitude], 16, {
-        animate: true,
-      });
+      
+      // Ne pas changer le zoom si l'utilisateur est en train d'interagir avec la map
+      if (!userInteractingRef.current) {
+        const currentZoom = lastZoomRef.current || map.getZoom();
+        map.setView([currentPosition.latitude, currentPosition.longitude], currentZoom, {
+          animate: true,
+        });
+      } else {
+        // Juste recentrer sans changer le zoom
+        map.panTo([currentPosition.latitude, currentPosition.longitude], {
+          animate: true,
+        });
+      }
     } catch (e) {
       console.warn(
         "CyberpunkMap: setView failed (map may not be ready yet)",
         e
       );
     }
-  }, [currentPosition?.latitude, currentPosition?.longitude, isReady]); // Simplified dependencies
+  }, [currentPosition?.latitude, currentPosition?.longitude, isReady]);
 
   // Update player markers
   useEffect(() => {
