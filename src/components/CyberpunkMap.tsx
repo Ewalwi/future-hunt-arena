@@ -120,6 +120,7 @@ const CyberpunkMap = ({
   const trapMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const [isReady, setIsReady] = useState(false);
   const [deviceOrientation, setDeviceOrientation] = useState<number>(0);
+  const [mapContainerStyle, setMapContainerStyle] = useState<React.CSSProperties>({});
   const lastZoomRef = useRef<number>(15);
   const userInteractingRef = useRef<boolean>(false);
 
@@ -227,22 +228,29 @@ const CyberpunkMap = ({
     };
   }, [isReady]);
 
-  // Appliquer la rotation de la map selon l'orientation du téléphone
+  // Dynamically adjust map size to fill screen during rotation
   useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map || !isReady) return;
+    const updateMapContainerSize = () => {
+      const { innerWidth: vw, innerHeight: vh } = window;
+      const diagonal = Math.sqrt(vw * vw + vh * vh);
+      setMapContainerStyle({
+        width: `${diagonal}px`,
+        height: `${diagonal}px`,
+        position: 'absolute',
+        top: '50%',
+        left: '50%',
+        transform: `translate(-50%, -50%) rotate(${-deviceOrientation}deg)`,
+        transition: 'transform 0.3s ease-out',
+      });
+    };
 
-    try {
-      // Rotation du conteneur de la map
-      const mapContainer = map.getContainer();
-      if (mapContainer) {
-        mapContainer.style.transition = 'transform 0.3s ease-out';
-        mapContainer.style.transform = `rotate(${-deviceOrientation}deg)`;
-      }
-    } catch (e) {
-      console.warn("Rotation de la map impossible", e);
-    }
-  }, [deviceOrientation, isReady]);
+    updateMapContainerSize();
+    window.addEventListener('resize', updateMapContainerSize);
+
+    return () => {
+      window.removeEventListener('resize', updateMapContainerSize);
+    };
+  }, [deviceOrientation]);
 
   // Center map on current position sans réinitialiser le zoom si l'utilisateur a interagi
   useEffect(() => {
@@ -391,7 +399,9 @@ const CyberpunkMap = ({
 
   return (
     <div className="relative w-full h-full rounded-xl overflow-hidden border-2 border-primary/30 neon-border">
-      <div ref={mapRef} className="w-full h-full" />
+      <div style={mapContainerStyle}>
+        <div ref={mapRef} className="w-full h-full" />
+      </div>
 
       {/* Overlay effects */}
       <div className="absolute inset-0 pointer-events-none">
