@@ -8,13 +8,14 @@ import {
 } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
-import { Input } from "./ui/input";
 import { Slider } from "./ui/slider";
+import { Switch } from "./ui/switch";
 
 // Define a type for the game settings
 export interface GameSettings {
   gameDuration: number; // minutes
   hunterVisionRadius: number; // meters
+  trapsEnabled: boolean; // Nouvelle option : activer/désactiver les pièges
 }
 
 interface GameSettingsDialogProps {
@@ -50,6 +51,7 @@ const GameSettingsDialog = ({
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-6 py-4">
+          {/* Durée de la partie */}
           <div className="space-y-3">
             <Label htmlFor="duration" className="font-mono">
               Durée de la partie (minutes)
@@ -71,6 +73,8 @@ const GameSettingsDialog = ({
               </span>
             </div>
           </div>
+
+          {/* Rayon de vision */}
           <div className="space-y-3">
             <Label htmlFor="vision" className="font-mono">
               Rayon de vision du chasseur (mètres)
@@ -91,6 +95,36 @@ const GameSettingsDialog = ({
                 {settings.hunterVisionRadius}
               </span>
             </div>
+          </div>
+
+          {/* NOUVELLE OPTION : Activer/Désactiver les pièges */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <Label htmlFor="traps-enabled" className="font-mono">
+                  Pièges activés
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {settings.trapsEnabled 
+                    ? "La proie peut placer un piège durant la partie" 
+                    : "Les pièges sont désactivés pour cette partie"}
+                </p>
+              </div>
+              <Switch
+                id="traps-enabled"
+                checked={settings.trapsEnabled}
+                onCheckedChange={(checked) =>
+                  onSettingsChange({ ...settings, trapsEnabled: checked })
+                }
+              />
+            </div>
+            {settings.trapsEnabled && (
+              <div className="p-3 bg-secondary/10 rounded-lg border border-secondary/30">
+                <p className="text-xs text-muted-foreground">
+                  💡 <strong>Limitation :</strong> Chaque joueur ne peut placer qu'un seul piège par partie.
+                </p>
+              </div>
+            )}
           </div>
         </div>
         <DialogFooter>

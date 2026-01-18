@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+﻿/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Real-time Sync Service
  * 
@@ -82,7 +82,7 @@ export const subscribeToGame = (
   gameId: string,
   callbacks: RealtimeCallbacks
 ): RealtimeChannel => {
-  console.log("🔌 Setting up realtime subscriptions for game:", gameId);
+  console.log("ðŸ”Œ Setting up realtime subscriptions for game:", gameId);
 
   const channel = supabase.channel(`game:${gameId}`, {
     config: {
@@ -101,7 +101,7 @@ export const subscribeToGame = (
       filter: `id=eq.${gameId}`,
     },
     (payload) => {
-      console.log("🎮 Game update:", payload.eventType);
+      console.log("ðŸŽ® Game update:", payload.eventType);
       
       if (payload.eventType === "UPDATE" && callbacks.onGameUpdate) {
         try {
@@ -124,7 +124,7 @@ export const subscribeToGame = (
       filter: `game_id=eq.${gameId}`,
     },
     (payload) => {
-      console.log("👤 Player update:", payload.eventType);
+      console.log("ðŸ‘¤ Player update:", payload.eventType);
 
       try {
         switch (payload.eventType) {
@@ -155,7 +155,7 @@ export const subscribeToGame = (
       filter: `game_id=eq.${gameId}`,
     },
     (payload) => {
-      console.log("💣 Trap update:", payload.eventType);
+      console.log("ðŸ’£ Trap update:", payload.eventType);
 
       try {
         const trap = payload.new as Trap;
@@ -182,7 +182,7 @@ export const subscribeToGame = (
       filter: `game_id=eq.${gameId}`,
     },
     (payload) => {
-      console.log("📢 New event:", (payload.new as GameEvent).event_type);
+      console.log("ðŸ“¢ New event:", (payload.new as GameEvent).event_type);
 
       try {
         callbacks.onEvent?.(payload.new as GameEvent);
@@ -195,18 +195,18 @@ export const subscribeToGame = (
 
   // Subscribe to channel
   channel.subscribe((status) => {
-    console.log("📡 Subscription status:", status);
+    console.log("ðŸ“¡ Subscription status:", status);
     
     if (status === "SUBSCRIBED") {
-      console.log("✅ Successfully subscribed to game:", gameId);
+      console.log("âœ… Successfully subscribed to game:", gameId);
     } else if (status === "CHANNEL_ERROR") {
-      console.error("❌ Channel error for game:", gameId);
+      console.error("âŒ Channel error for game:", gameId);
       callbacks.onError?.(new Error("Realtime channel error"));
     } else if (status === "TIMED_OUT") {
-      console.error("⏱️ Subscription timed out for game:", gameId);
+      console.error("â±ï¸ Subscription timed out for game:", gameId);
       callbacks.onError?.(new Error("Realtime subscription timeout"));
     } else if (status === "CLOSED") {
-      console.log("🔌 Channel closed for game:", gameId);
+      console.log("ðŸ”Œ Channel closed for game:", gameId);
     }
   });
 
@@ -221,9 +221,9 @@ export const unsubscribeFromGame = async (
 ): Promise<void> => {
   try {
     await supabase.removeChannel(channel);
-    console.log("✅ Successfully unsubscribed from game");
+    console.log("âœ… Successfully unsubscribed from game");
   } catch (error) {
-    console.error("❌ Error unsubscribing:", error);
+    console.error("âŒ Error unsubscribing:", error);
   }
 };
 
@@ -244,10 +244,10 @@ export const broadcastToGame = async (
       payload: data,
     });
 
-    console.log("📡 Broadcasted event:", eventType);
+    console.log("ðŸ“¡ Broadcasted event:", eventType);
     return { success: true };
   } catch (error) {
-    console.error("❌ Error broadcasting:", error);
+    console.error("âŒ Error broadcasting:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),
@@ -276,14 +276,14 @@ export const trackPlayerPresence = (
         players.set(key, presence);
       });
 
-      console.log("👥 Presence synced:", players.size, "players online");
+      console.log("ðŸ‘¥ Presence synced:", players.size, "players online");
       onPresenceChange?.(players);
     })
     .on("presence", { event: "join" }, ({ key, newPresences }) => {
-      console.log("👋 Player joined presence:", key);
+      console.log("ðŸ‘‹ Player joined presence:", key);
     })
     .on("presence", { event: "leave" }, ({ key, leftPresences }) => {
-      console.log("👋 Player left presence:", key);
+      console.log("ðŸ‘‹ Player left presence:", key);
     })
     .subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
@@ -347,7 +347,7 @@ export const getInitialGameState = async (
 
     if (eventsError) throw eventsError;
 
-    console.log("📦 Fetched initial game state:", {
+    console.log("ðŸ“¦ Fetched initial game state:", {
       game: game.code,
       players: players.length,
       traps: traps?.length || 0,
@@ -361,7 +361,7 @@ export const getInitialGameState = async (
       recentEvents: (events as GameEvent[]) || [],
     };
   } catch (error) {
-    console.error("❌ Error fetching initial game state:", error);
+    console.error("âŒ Error fetching initial game state:", error);
     return {
       game: null,
       players: [],
@@ -388,7 +388,7 @@ export const optimisticUpdate = async <T>(
     return { success: true, data };
   } catch (error) {
     // Rollback on error
-    console.error("❌ Optimistic update failed, rolling back:", error);
+    console.error("âŒ Optimistic update failed, rolling back:", error);
     rollbackFn?.();
     return {
       success: false,
@@ -396,3 +396,4 @@ export const optimisticUpdate = async <T>(
     };
   }
 };
+

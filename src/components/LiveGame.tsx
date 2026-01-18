@@ -26,6 +26,7 @@ import GameDashboard from "./GameDashboard";
 import GameNotifications, { useGameNotifications } from "./GameNotifications";
 import TrapSelector from "./TrapSelector";
 import TrapDebugPanel from "./TrapDebugPanel";
+import { useUsedTrapTypes } from "@/hooks/useUsedTrapTypes";
 import { Button } from "./ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useGeolocation, calculateDistance, calculateBearing } from "@/hooks/useGeolocation";
@@ -87,6 +88,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
   const { playType } = useClickSound();
 
+  // Hook pour tracker les types de pièges déjà utilisés
+  const usedTrapTypes = useUsedTrapTypes(traps, currentPlayer?.id);
+
   const previousPlayersRef = useRef<Player[]>([]);
 
   useEffect(() => {
@@ -109,7 +113,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   
         addNotification(
           "warning",
-          "Joueur dÃ©connectÃ©",
+          "Joueur déconnecté",
           `${prevPlayer.player_name} a perdu la connexion.`
         );
       }
@@ -140,15 +144,15 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       await eliminatePlayerRef.current(reason);
       addNotificationRef.current(
         "danger",
-        "Vous avez Ã©tÃ© Ã©liminÃ©",
+        "Vous avez été éliminé",
         `Raison: ${reason}`
       );
       // The game should transition to the DefeatScreen via the state change
     };
 
     if (geo.permissionState === "denied") {
-      handleElimination("Permission GPS refusÃ©e");
-    } else if (geo.error?.includes("Ã‰chec de la gÃ©olocalisation")) {
+      handleElimination("Permission GPS refusée");
+    } else if (geo.error?.includes("Échec de la géolocalisation")) {
       handleElimination("Signal GPS perdu");
     }
   }, [
@@ -211,18 +215,18 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     [currentPlayer?.id, activeEffects]
   );
 
-  // Alerte de proximitÃ© pour la proie
+  // Alerte de proximité pour la proie
   const prevTargetPlayerRef = useRef<Player | undefined>();
   useEffect(() => {
     if (isPrey && targetPlayer && !prevTargetPlayerRef.current) {
-      // Le chasseur vient d'entrer dans la zone de dÃ©tection (20m)
+      // Le chasseur vient d'entrer dans la zone de détection (20m)
       addNotification(
         "danger",
-        "âš ï¸ DANGER PROCHE",
-        "Un chasseur est dÃ©tectÃ© Ã  proximitÃ© !"
+        "⚠️ DANGER PROCHE",
+        "Un chasseur est détecté à proximité !"
       );
-      
-      // Vibration si supportÃ©
+
+      // Vibration si supporté
       if ('vibrate' in navigator) {
         navigator.vibrate([200, 100, 200]);
       }
@@ -268,7 +272,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       hasRequestedPermissionRef.current = true;
       geo.requestPermission().then((res) => {
         if (res === "granted") {
-          addNotificationRef.current("success", "GPS activÃ©", "Position partagÃ©e");
+          addNotificationRef.current("success", "GPS activé", "Position partagée");
         }
         hasRequestedPermissionRef.current = false;
       });
@@ -283,9 +287,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       (async () => {
         const success = await capturePrey(targetPlayer.id);
         if (success) {
-          addNotificationRef.current("success", "Capture !", "Vous avez capturÃ© la proie");
+          addNotificationRef.current("success", "Capture !", "Vous avez capturé la proie");
         } else {
-          addNotificationRef.current("danger", "Ã‰chec", "La tentative de capture a Ã©chouÃ©");
+          addNotificationRef.current("danger", "Échec", "La tentative de capture a échoué");
         }
       })();
       const t = setTimeout(() => setCaptureCooldown(false), 5000);
@@ -305,7 +309,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       (async () => {
         const res = await finishGame(prey?.id || null);
         if (res) {
-          addNotificationRef.current("info", "Temps Ã©coulÃ©", "La partie est terminÃ©e");
+          addNotificationRef.current("info", "Temps écoulé", "La partie est terminée");
         }
       })();
     }
@@ -342,7 +346,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         5
       );
       if (success) {
-        addNotificationRef.current("success", "PiÃ¨ge dÃ©ployÃ©", `${trapType} activÃ© !`);
+        addNotificationRef.current("success", "Piège déployé", `${trapType} activé !`);
         setSelectedTrapLocation(null);
         setShowTraps(false);
         const cooldowns: Record<string, number> = {
@@ -502,9 +506,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                   // Chasseur : affiche infos complÃ¨tes de la proie
                   isHunter && targetInfo && !radarIsJammed
                     ? { name: targetPlayer!.player_name, distance: targetInfo.distance, direction: targetInfo.bearing }
-                    // Proie : affiche alerte gÃ©nÃ©rique si chasseur proche (sans direction prÃ©cise)
+                    // Proie : affiche alerte generique si chasseur proche (sans direction precise)
                     : isPrey && targetPlayer
-                    ? { name: "CHASSEUR", distance: targetInfo?.distance || 0, direction: 0 } // direction 0 = pas de flÃ¨che
+                    ? { name: "CHASSEUR", distance: targetInfo?.distance || 0, direction: 0 } // direction 0 = pas de flèche
                     : undefined
                 }
                 remainingSeconds={timerState?.remainingSeconds ?? 0}
@@ -512,7 +516,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                 onUseAbility={() => {
                   if (isHunter) {
                     playType("scan");
-                    addNotification("info", "Scan lancÃ©", "Recherche de la proie...");
+                    addNotification("info", "Scan lancé !", "Recherche de la proie...");
                   }
                 }}
               />
@@ -551,11 +555,11 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                   <div className="flex items-center gap-2">
                     <Radio className="w-5 h-5 text-destructive animate-pulse" />
                     <div className="text-sm font-display text-destructive">
-                      RADAR BROUILLÃ‰
+                      RADAR BROUILLE
                     </div>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Impossible de dÃ©tecter la proie
+                    Impossible de détecter la proie
                   </p>
                 </div>
               )}
@@ -580,7 +584,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                   <div>
                     {showTraps ? (
                       <div className="space-y-3">
-                        <TrapSelector onSelectTrap={handlePlaceTrap} activeCooldowns={trapCooldowns} canPlaceTraps={!!selectedTrapLocation || !!geo.latitude} />
+                        <TrapSelector onSelectTrap={handlePlaceTrap} activeCooldowns={trapCooldowns} canPlaceTraps={!!selectedTrapLocation || !!geo.latitude} usedTrapTypes={usedTrapTypes} />
                         {!selectedTrapLocation && geo.latitude && (
                           <Button variant="ghost" className="w-full" onClick={() => setSelectedTrapLocation({ lat: geo.latitude!, lng: geo.longitude! })}>
                             Utiliser ma position
@@ -593,7 +597,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                     ) : (
                       <Button variant="prey" size="lg" className="w-full" onClick={() => setShowTraps(true)}>
                         <Shield className="w-5 h-5 mr-2" />
-                        DÃ‰PLOYER PIÃˆGE
+                        DÉPLOYER PIÈGE
                       </Button>
                     )}
                   </div>
@@ -644,7 +648,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
               onClick={() => setShowTraps(true)}
             >
               <Shield className="w-5 h-5 mr-2" />
-              DÃ‰PLOYER PIÃˆGE
+              DÉPLOYER PIÈGE
             </Button>
           )}
 
@@ -686,9 +690,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
             className="h-[75vh] max-h-[600px] bg-background/95 backdrop-blur-lg border-t-2 border-primary/30 z-50"
           >
             <SheetHeader className="mb-4">
-              <SheetTitle className="font-display text-2xl text-primary">DÃ‰PLOYER PIÃˆGE</SheetTitle>
+              <SheetTitle className="font-display text-2xl text-primary">DÉPLOYER PIÈGE</SheetTitle>
               <p className="text-sm text-muted-foreground font-mono">
-                {selectedTrapLocation ? "Choisissez le type de piÃ¨ge" : "Touchez la carte pour choisir un emplacement"}
+                {selectedTrapLocation ? "Choisissez le type de piège" : "Touchez la carte pour choisir un emplacement"}
               </p>
             </SheetHeader>
             <div className="h-[calc(100%-80px)] overflow-y-auto pb-4 space-y-4">
@@ -758,4 +762,8 @@ function getTrapColor(trapType: string): string {
 }
 
 export default LiveGame;
+
+
+
+
 

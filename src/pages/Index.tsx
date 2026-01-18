@@ -1,4 +1,4 @@
-import DefeatScreen from "@/components/DefeatScreen";
+﻿import DefeatScreen from "@/components/DefeatScreen";
 import GameLobby from "@/components/GameLobby";
 import GameSettingsDialog, {
   GameSettings,
@@ -41,7 +41,6 @@ const Index = () => {
     } else if (gameState === "lobby") {
       setAudioSrc("/audio/cyberpunk-futuristic.mp3");
     } else if (gameState === "calibrating") {
-      // Pas de musique - gérée par CalibrationCountdown
       setAudioSrc("");
     } else if (gameState === "playing") {
       setAudioSrc("/audio/cyberpunk-futuristic.mp3");
@@ -51,6 +50,7 @@ const Index = () => {
   const [gameSettings, setGameSettings] = useState<GameSettings>({
     gameDuration: 30,
     hunterVisionRadius: 500,
+    trapsEnabled: true,
   });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -123,7 +123,7 @@ const Index = () => {
     if (game.status === "finished" && (gameState === "playing" || gameState === "calibrating")) {
       // The victory/defeat screen will be shown by the existing logic
     }
-  }, [game?.status, gameState]);
+  }, [game, game?.status, gameState]);
 
   const handleStartGame = async () => {
     // Pass the settings when starting the game
@@ -275,7 +275,7 @@ const Index = () => {
                 onClick={() => setGameState("create")}
               >
                 <Plus className="w-5 h-5 mr-2" />
-                CRÉER UNE PARTIE
+                CREER UNE PARTIE
                 <ChevronRight className="w-5 h-5 ml-auto group-hover:translate-x-1 transition-transform" />
               </Button>
 
@@ -334,7 +334,7 @@ const Index = () => {
               transition={{ delay: 1.2 }}
               className="absolute bottom-6 left-1/2 -translate-x-1/2 font-mono text-xs text-muted-foreground"
             >
-              v1.0.1 // MULTIJOUEUR ACTIVÉ
+              v1.0.1 // MULTIJOUEUR ACTIVE
             </motion.div>
           </motion.div>
         )}
@@ -540,3 +540,4 @@ const Index = () => {
 };
 
 export default Index;
+

@@ -75,7 +75,7 @@ const createTrapIcon = (trapType: string) => {
     radar_jam: "📡",
     decoy: "🎯",
     speed_boost: "⚡",
-    invisibility: "🌫️",
+    invisibility: "👁️",
   };
 
   return L.divIcon({

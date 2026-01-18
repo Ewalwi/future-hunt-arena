@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Ghost, Radio, Target, Zap, Eye, Lock } from "lucide-react";
+import { Ghost, Radio, Target, Zap, Eye, Lock, CheckCircle2 } from "lucide-react";
 import { Button } from "./ui/button";
 
 interface TrapType {
@@ -58,20 +58,32 @@ interface TrapSelectorProps {
   onSelectTrap: (trapType: TrapType['id']) => void;
   activeCooldowns?: Record<string, number>;
   canPlaceTraps?: boolean;
+  usedTrapTypes?: Set<string>; // NOUVEAU: Liste des types de pièges déjà utilisés
 }
 
-const TrapSelector = ({ onSelectTrap, activeCooldowns = {}, canPlaceTraps = true }: TrapSelectorProps) => {
+const TrapSelector = ({ 
+  onSelectTrap, 
+  activeCooldowns = {}, 
+  canPlaceTraps = true,
+  usedTrapTypes = new Set() // Par défaut, aucun piège utilisé
+}: TrapSelectorProps) => {
   return (
     <div className="space-y-3">
       <div className="text-center mb-4">
         <h3 className="font-display text-lg text-secondary tracking-wide">PIÈGES & TROLLS</h3>
-        <p className="text-xs text-muted-foreground font-mono">Touchez la carte pour placer</p>
+        <p className="text-xs text-muted-foreground font-mono">
+          {usedTrapTypes.size > 0 
+            ? `${usedTrapTypes.size}/5 types utilisés - Chaque type ne peut être utilisé qu'une fois`
+            : "Touchez la carte pour placer - Chaque type utilisable une seule fois"}
+        </p>
       </div>
       
       <div className="grid grid-cols-1 gap-2">
         {TRAP_TYPES.map((trap, index) => {
           const isOnCooldown = (activeCooldowns[trap.id] || 0) > 0;
           const cooldownRemaining = activeCooldowns[trap.id] || 0;
+          const isUsed = usedTrapTypes.has(trap.id); // Vérifier si ce type a déjà été utilisé
+          const isDisabled = !canPlaceTraps || isOnCooldown || isUsed;
           
           return (
             <motion.div
@@ -82,12 +94,24 @@ const TrapSelector = ({ onSelectTrap, activeCooldowns = {}, canPlaceTraps = true
             >
               <Button
                 variant="cyber"
-                className="w-full justify-start gap-3 h-auto py-3 relative overflow-hidden"
-                onClick={() => onSelectTrap(trap.id)}
-                disabled={!canPlaceTraps || isOnCooldown}
+                className={`w-full justify-start gap-3 h-auto py-3 relative overflow-hidden ${
+                  isUsed ? 'opacity-60' : ''
+                }`}
+                onClick={() => !isUsed && onSelectTrap(trap.id)}
+                disabled={isDisabled}
               >
-                <div className={`p-2 rounded-lg bg-secondary/20 border border-secondary/50 ${isOnCooldown ? 'opacity-50' : ''}`}>
-                  {isOnCooldown ? <Lock className="w-5 h-5 text-muted-foreground" /> : trap.icon}
+                <div className={`p-2 rounded-lg ${
+                  isUsed 
+                    ? 'bg-green-500/20 border border-green-500/50' 
+                    : 'bg-secondary/20 border border-secondary/50'
+                } ${isOnCooldown || isUsed ? 'opacity-50' : ''}`}>
+                  {isUsed ? (
+                    <CheckCircle2 className="w-5 h-5 text-green-500" />
+                  ) : isOnCooldown ? (
+                    <Lock className="w-5 h-5 text-muted-foreground" />
+                  ) : (
+                    trap.icon
+                  )}
                 </div>
                 
                 <div className="flex-1 text-left">
@@ -95,16 +119,22 @@ const TrapSelector = ({ onSelectTrap, activeCooldowns = {}, canPlaceTraps = true
                     {trap.name}
                   </div>
                   <div className="text-xs text-muted-foreground font-mono">
-                    {isOnCooldown ? `Disponible dans ${cooldownRemaining}s` : trap.description}
+                    {isUsed 
+                      ? '✓ Déjà utilisé dans cette partie'
+                      : isOnCooldown 
+                      ? `Disponible dans ${cooldownRemaining}s` 
+                      : trap.description}
                   </div>
                 </div>
                 
-                <div className="text-xs text-secondary font-mono">
-                  {trap.duration}min
+                <div className={`text-xs font-mono ${
+                  isUsed ? 'text-green-500' : 'text-secondary'
+                }`}>
+                  {isUsed ? '✓ UTILISÉ' : `${trap.duration}min`}
                 </div>
                 
                 {/* Cooldown overlay */}
-                {isOnCooldown && (
+                {isOnCooldown && !isUsed && (
                   <motion.div
                     className="absolute inset-0 bg-muted/50"
                     initial={{ scaleX: 1 }}
@@ -121,6 +151,12 @@ const TrapSelector = ({ onSelectTrap, activeCooldowns = {}, canPlaceTraps = true
       {!canPlaceTraps && (
         <div className="text-center text-xs text-destructive font-mono mt-2">
           Activez le GPS pour placer des pièges
+        </div>
+      )}
+      
+      {usedTrapTypes.size === TRAP_TYPES.length && (
+        <div className="text-center text-xs text-green-500 font-mono mt-2 p-2 bg-green-500/10 rounded border border-green-500/30">
+          ✓ Tous les types de pièges ont été utilisés
         </div>
       )}
     </div>
