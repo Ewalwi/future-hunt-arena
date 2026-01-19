@@ -1,3 +1,4 @@
+﻿/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * GPS and Position Service
  * 
@@ -133,7 +134,7 @@ export const updatePlayerPosition = async (
 
     lastPositionUpdate[playerId] = now;
 
-    console.log("📍 Position updated:", {
+    console.log("ðŸ“ Position updated:", {
       playerId: playerId.substring(0, 8),
       accuracy: position.accuracy.toFixed(1),
       throttled: !forceUpdate,
@@ -141,7 +142,7 @@ export const updatePlayerPosition = async (
 
     return { success: true };
   } catch (error) {
-    console.error("❌ Error updating position:", error);
+    console.error("âŒ Error updating position:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),
@@ -188,7 +189,7 @@ export const getGamePositions = async (
 
     return { success: true, positions };
   } catch (error) {
-    console.error("❌ Error fetching positions:", error);
+    console.error("âŒ Error fetching positions:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),
@@ -235,7 +236,7 @@ export const checkProximityCapture = async (
 
     // Check if within capture radius
     if (distance <= captureRadius) {
-      console.log("🎯 Capture detected!", {
+      console.log("ðŸŽ¯ Capture detected!", {
         hunterId: hunterId.substring(0, 8),
         preyId: prey.id.substring(0, 8),
         distance,
@@ -251,7 +252,7 @@ export const checkProximityCapture = async (
 
     return { captured: false, distance };
   } catch (error) {
-    console.error("❌ Error checking proximity capture:", error);
+    console.error("âŒ Error checking proximity capture:", error);
     return { captured: false };
   }
 };
@@ -322,14 +323,14 @@ export const checkTrapTriggers = async (
           game_id: trap.game_id,
           player_id: playerId,
           event_type: "trap_triggered",
-          message: `Vous avez déclenché un piège ${trap.trap_type} !`,
+          message: `Vous avez dÃ©clenchÃ© un piÃ¨ge ${trap.trap_type} !`,
           data: { trap_id: trap.id, distance, trap_type: trap.trap_type },
         });
       }
     }
 
     if (triggeredTraps.length > 0) {
-      console.log("💥 Traps triggered:", {
+      console.log("ðŸ’¥ Traps triggered:", {
         playerId: playerId.substring(0, 8),
         count: triggeredTraps.length,
       });
@@ -340,7 +341,7 @@ export const checkTrapTriggers = async (
       trapIds: triggeredTraps.length > 0 ? triggeredTraps : undefined,
     };
   } catch (error) {
-    console.error("❌ Error checking trap triggers:", error);
+    console.error("âŒ Error checking trap triggers:", error);
     return { triggered: false };
   }
 };
@@ -380,3 +381,4 @@ export const estimateBatteryDrain = (
   const drainPerHour = enableHighAccuracy ? 5 : 2;
   return (drainPerHour * trackingDurationMinutes) / 60;
 };
+

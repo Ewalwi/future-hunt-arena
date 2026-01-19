@@ -45,6 +45,7 @@ import {
 export interface GameSettings {
   gameDuration: number;
   hunterVisionRadius: number;
+  trapsEnabled: boolean;
 }
 
 // Get or create session ID
@@ -80,7 +81,7 @@ export const useMultiplayer = () => {
         return;
       }
 
-      console.log('ðŸ”„ Attempting auto-rejoin to game:', savedSession.gameCode);
+      console.log('Attempting auto-rejoin to game:', savedSession.gameCode);
       setLoading(true);
 
       try {
@@ -93,7 +94,7 @@ export const useMultiplayer = () => {
 
         if (gameError) throw gameError;
         if (!gameData) {
-          console.log('ðŸš« Game no longer exists');
+          console.log('Game no longer exists');
           clearGameSession();
           return;
         }
@@ -107,7 +108,7 @@ export const useMultiplayer = () => {
 
         if (playerError) throw playerError;
         if (!playerData) {
-          console.log('ðŸš« Player no longer exists');
+          console.log('Player no longer exists');
           clearGameSession();
           return;
         }
@@ -115,7 +116,7 @@ export const useMultiplayer = () => {
         // Restore game state
         setGame(gameData as Game);
         setCurrentPlayer(playerData as Player);
-        console.log('âœ… Auto-rejoined successfully!');
+        console.log('Auto-rejoined successfully!');
 
         // Start heartbeat
         if (heartbeatCleanupRef.current) {
@@ -123,7 +124,7 @@ export const useMultiplayer = () => {
         }
         heartbeatCleanupRef.current = startSessionHeartbeat();
       } catch (err: any) {
-        console.error('âŒ Auto-rejoin failed:', err);
+        console.error('Error auto-rejoin failed:', err);
         clearGameSession();
       } finally {
         setLoading(false);
@@ -213,10 +214,10 @@ export const useMultiplayer = () => {
       }
       heartbeatCleanupRef.current = startSessionHeartbeat();
 
-      console.log("âœ… Game created:", code);
+      console.log("Game created:", code);
       return code;
     } catch (err: any) {
-      console.error("âŒ Error creating game:", err);
+      console.error("Error creating game:", err);
       setError(err.message || String(err));
       return null;
     } finally {
@@ -245,7 +246,7 @@ export const useMultiplayer = () => {
 
       if (gameError) throw gameError;
       if (!gameData) {
-        setError("Partie non trouvÃ©e ou dÃ©jÃ  commencÃ©e");
+        setError("Partie non trouvée ou déjà commencée");
         return false;
       }
 
@@ -273,7 +274,7 @@ export const useMultiplayer = () => {
         joinedAt: Date.now(),
       });
       
-      console.log("âœ… Rejoined game:", code);
+      console.log("Rejoined game:", code);
       return true;
       }
 
@@ -313,10 +314,10 @@ export const useMultiplayer = () => {
       }
       heartbeatCleanupRef.current = startSessionHeartbeat();
 
-      console.log("âœ… Joined game:", code);
+      console.log("Joined game:", code);
       return true;
     } catch (err: any) {
-      console.error("âŒ Error joining game:", err);
+      console.error("Error joining game:", err);
       setError(err.message || String(err));
       return false;
     } finally {
@@ -329,12 +330,12 @@ export const useMultiplayer = () => {
    */
   const startGame = async (settings: GameSettings): Promise<boolean> => {
     if (!game || game.host_id !== sessionId) {
-      setError("Seul l'hÃ´te peut dÃ©marrer la partie");
+      setError("Seul l'hôte peut démarrer la partie");
       return false;
     }
 
     try {
-      console.log("ðŸŽ® Starting game with settings:", settings);
+      console.log("Starting game with settings:", settings);
 
       // Get all players
       const { data: allPlayers, error: playersError } = await supabase
@@ -398,10 +399,10 @@ export const useMultiplayer = () => {
       // Update session status
       updateSessionStatus('playing');
 
-      console.log("âœ… Game started successfully");
+      console.log("Game started successfully");
       return true;
     } catch (err: any) {
-      console.error("âŒ Error starting game:", err);
+      console.error("Error starting game:", err);
       setError(err.message || String(err));
       return false;
     }
@@ -436,9 +437,9 @@ export const useMultiplayer = () => {
       // Clear session
       clearGameSession();
 
-      console.log("âœ… Left game");
+      console.log("Left game");
     } catch (err: any) {
-      console.error("âŒ Error leaving game:", err);
+      console.error("Error leaving game:", err);
       setError(err.message || String(err));
     }
   };
@@ -480,16 +481,16 @@ export const useMultiplayer = () => {
           game_id: game.id,
           player_id: winnerId,
           event_type: "game_finished",
-          message: winnerId ? "Partie terminÃ©e !" : "Temps Ã©coulÃ©",
+          message: winnerId ? "Partie terminée !" : "Temps écoulé",
           });
 
           // Update session status
       updateSessionStatus('finished');
 
-      console.log("âœ… Game finished");
+      console.log("Game finished");
         return true;
       } catch (err: any) {
-        console.error("âŒ Error finishing game:", err);
+        console.error("Error finishing game:", err);
         setError(err.message || String(err));
         return false;
       }
@@ -536,14 +537,14 @@ export const useMultiplayer = () => {
         await supabase.from("game_events").insert({
           game_id: game.id,
           event_type: "prey_captured",
-          message: `${currentPlayer.player_name} a capturÃ© la proie !`,
+          message: `${currentPlayer.player_name} a capturé la proie !`,
           player_id: currentPlayer.id,
         });
 
-        console.log("âœ… Prey captured");
+        console.log("Prey captured");
         return true;
       } catch (err: any) {
-        console.error("âŒ Error capturing prey:", err);
+        console.error("Error capturing prey:", err);
         setError(err.message || String(err));
         return false;
       }
@@ -570,12 +571,12 @@ export const useMultiplayer = () => {
       await supabase.from("game_events").insert({
         game_id: game.id,
         event_type: "player_eliminated",
-        message: `${currentPlayer.player_name} a Ã©tÃ© Ã©liminÃ©(e). Raison: ${reason}`,
+        message: `${currentPlayer.player_name} a été éliminé(e). Raison: ${reason}`,
         player_id: currentPlayer.id,
       });
 
       console.log(
-        `ðŸ‘‹ Player ${currentPlayer.player_name} eliminated. Reason: ${reason}`
+        `👋 Player ${currentPlayer.player_name} eliminated. Reason: ${reason}`
       );
 
       // If prey was eliminated, the hunter wins
@@ -593,7 +594,7 @@ export const useMultiplayer = () => {
 
       return true;
     } catch (err: any) {
-      console.error("âŒ Error eliminating player:", err);
+      console.error("Error eliminating player:", err);
       setError(err.message || String(err));
       return false;
     }
@@ -648,7 +649,7 @@ export const useMultiplayer = () => {
     durationMinutes: number = 5
   ): Promise<boolean> => {
     if (!game || !currentPlayer || currentPlayer.role !== "prey") {
-      setError("Seule la proie peut placer des piÃ¨ges");
+      setError("Seule la proie peut placer des piéges");
       return false;
     }
 
@@ -670,14 +671,14 @@ export const useMultiplayer = () => {
       await supabase.from("game_events").insert({
         game_id: game.id,
         event_type: "trap_placed",
-        message: `PiÃ¨ge ${trapType} dÃ©ployÃ© !`,
+        message: `Piège ${trapType} déployé !`,
         player_id: currentPlayer.id,
       });
 
-      console.log("âœ… Trap placed:", trapType);
+      console.log("Trap placed:", trapType);
       return true;
     } catch (err: any) {
-      console.error("âŒ Error placing trap:", err);
+      console.error("Error placing trap:", err);
       setError(err.message || String(err));
       return false;
     }
@@ -691,12 +692,12 @@ export const useMultiplayer = () => {
     role: Player["role"]
   ): Promise<boolean> => {
     if (!game || game.status !== "lobby") {
-      setError("Les rÃ´les ne peuvent Ãªtre changÃ©s qu'en lobby");
+      setError("Les rôles ne peuvent être changés qu'en lobby");
       return false;
     }
 
     if (sessionId !== game.host_id && currentPlayer?.id !== playerId) {
-      setError("Permission refusÃ©e");
+      setError("Permission refusée");
       return false;
     }
 
@@ -711,7 +712,7 @@ export const useMultiplayer = () => {
       await supabase.from("game_events").insert({
         game_id: game.id,
         event_type: "role_changed",
-        message: `RÃ´le mis Ã  jour : ${role}`,
+        message: `Rôle mis à jour : ${role}`,
         player_id: playerId,
       });
 
@@ -720,10 +721,10 @@ export const useMultiplayer = () => {
         updateSessionRole(role);
       }
 
-      console.log("âœ… Role changed:", role);
+      console.log(" Role changed:", role);
       return true;
     } catch (err: any) {
-      console.error("âŒ Error changing role:", err);
+      console.error("Error changing role:", err);
       setError(err.message || String(err));
       return false;
     }
@@ -750,11 +751,11 @@ export const useMultiplayer = () => {
 
     // Don't re-subscribe if already subscribed to this game
     if (realtimeChannelRef.current) {
-      console.log("ðŸ”Œ Already subscribed to game:", game.id);
+      console.log("Already subscribed to game:", game.id);
       return;
     }
 
-    console.log("ðŸ”Œ Setting up realtime for game:", game.id);
+    console.log("Setting up realtime for game:", game.id);
 
     // Fetch initial state
     getInitialGameState(game.id).then((state) => {
@@ -837,7 +838,7 @@ export const useMultiplayer = () => {
 
     // Cleanup
     return () => {
-      console.log("ðŸ”Œ Cleaning up realtime");
+      console.log("Cleaning up realtime");
       if (realtimeChannelRef.current) {
         unsubscribeFromGame(realtimeChannelRef.current);
         realtimeChannelRef.current = null;
@@ -855,7 +856,7 @@ export const useMultiplayer = () => {
 
     // Subscribe to timer if game is playing
     if (game?.status === "playing" && game?.id) {
-      console.log("â° Starting timer subscription for game:", game.id);
+      console.log("Starting timer subscription for game:", game.id);
       timerUnsubscribeRef.current = subscribeToGameTimer(
         game.id,
         (state) => setTimerState(state),
@@ -866,7 +867,7 @@ export const useMultiplayer = () => {
     // Cleanup on unmount or status change
     return () => {
       if (timerUnsubscribeRef.current) {
-        console.log("â° Cleaning up timer subscription");
+        console.log("Cleaning up timer subscription");
         timerUnsubscribeRef.current();
         timerUnsubscribeRef.current = null;
       }

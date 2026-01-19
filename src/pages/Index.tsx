@@ -296,7 +296,7 @@ const Index = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.8 }}
-              className="mt-16 grid grid-cols-1 sm:grid-cols-3 gap-8 sm:gap-6 text-center"
+              className="mt-16 flex items-center justify-center gap-10 sm:gap-6 text-center"
             >
               {[
                 { icon: Users, label: "MULTIJOUEUR", desc: "2-8 joueurs" },
@@ -332,8 +332,10 @@ const Index = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 1.2 }}
-              className="absolute bottom-6 left-1/2 -translate-x-1/2 font-mono text-xs text-muted-foreground"
+              className="absolute bottom-6 left-1/2 -translate-x-1/2 font-mono text-xs text-muted-foreground text-center"
             >
+              Créé par Ewalwi
+              <br />
               v1.0.1 // MULTIJOUEUR ACTIVE
             </motion.div>
           </motion.div>

@@ -155,6 +155,64 @@ export type Database = {
         }
         Relationships: []
       }
+      trap_effects: {
+        Row: {
+          created_at: string
+          effect_data: Json | null
+          expires_at: string
+          game_id: string
+          id: string
+          player_id: string
+          trap_id: string
+          trap_type: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          effect_data?: Json | null
+          expires_at: string
+          game_id: string
+          id?: string
+          player_id: string
+          trap_id: string
+          trap_type: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          effect_data?: Json | null
+          expires_at?: string
+          game_id?: string
+          id?: string
+          player_id?: string
+          trap_id?: string
+          trap_type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trap_effects_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: false
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trap_effects_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "game_players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trap_effects_trap_id_fkey"
+            columns: ["trap_id"]
+            isOneToOne: false
+            referencedRelation: "traps"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       traps: {
         Row: {
           created_at: string

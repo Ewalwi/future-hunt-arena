@@ -1,3 +1,9 @@
+declare global {
+  interface Navigator {
+    deviceMemory?: number;
+  }
+}
+
 /**
  * Performance utilities for mobile optimization
  */
@@ -31,7 +37,7 @@ export const getPerformanceTier = (): 'low' | 'medium' | 'high' => {
   const cores = navigator.hardwareConcurrency || 4;
   
   // Check memory (if available)
-  const memory = (navigator as any).deviceMemory || 4;
+  const memory = navigator.deviceMemory || 4;
   
   // Check if mobile
   const mobile = isMobileDevice();
@@ -51,14 +57,14 @@ export const getPerformanceTier = (): 'low' | 'medium' | 'high' => {
 /**
  * Throttle function calls
  */
-export function throttle<T extends (...args: any[]) => any>(
+export function throttle<T extends (...args: unknown[]) => unknown>(
   func: T,
   limit: number
-): (...args: Parameters<T>) => void {
+): (this: ThisParameterType<T>, ...args: Parameters<T>) => void {
   let inThrottle: boolean;
   let lastResult: ReturnType<T>;
 
-  return function (this: any, ...args: Parameters<T>): void {
+  return function (this: ThisParameterType<T>, ...args: Parameters<T>): void {
     if (!inThrottle) {
       inThrottle = true;
       lastResult = func.apply(this, args);
@@ -70,13 +76,13 @@ export function throttle<T extends (...args: any[]) => any>(
 /**
  * Debounce function calls
  */
-export function debounce<T extends (...args: any[]) => any>(
+export function debounce<T extends (...args: unknown[]) => unknown>(
   func: T,
   wait: number
-): (...args: Parameters<T>) => void {
+): (this: ThisParameterType<T>, ...args: Parameters<T>) => void {
   let timeout: NodeJS.Timeout | null = null;
 
-  return function (this: any, ...args: Parameters<T>): void {
+  return function (this: ThisParameterType<T>, ...args: Parameters<T>): void {
     if (timeout) clearTimeout(timeout);
     timeout = setTimeout(() => func.apply(this, args), wait);
   };
@@ -85,12 +91,12 @@ export function debounce<T extends (...args: any[]) => any>(
 /**
  * Request animation frame throttle
  */
-export function rafThrottle<T extends (...args: any[]) => any>(
+export function rafThrottle<T extends (...args: unknown[]) => unknown>(
   func: T
-): (...args: Parameters<T>) => void {
+): (this: ThisParameterType<T>, ...args: Parameters<T>) => void {
   let rafId: number | null = null;
 
-  return function (this: any, ...args: Parameters<T>): void {
+  return function (this: ThisParameterType<T>, ...args: Parameters<T>): void {
     if (rafId !== null) return;
     
     rafId = requestAnimationFrame(() => {

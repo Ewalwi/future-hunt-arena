@@ -37,7 +37,9 @@ import {
   getActiveEffects, 
   isPlayerVisible, 
   isRadarJammed,
-  getDecoyPosition 
+  getDecoyPosition,
+  getActiveEffectsForGame,
+  ActiveTrapEffect,
 } from "@/services/trapEffectsService";
 
 interface LiveGameProps {
@@ -63,6 +65,8 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   const multiplayer = useMultiplayerContext();
   const { notifications, addNotification, dismissNotification } =
     useGameNotifications();
+    
+  const [allGameEffects, setAllGameEffects] = useState<ActiveTrapEffect[]>([]);
 
   const {
     game,
@@ -77,6 +81,26 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     finishGame,
     eliminateCurrentPlayer,
   } = multiplayer;
+
+  useEffect(() => {
+    if (!game?.id) return;
+    let mounted = true;
+
+    const fetchEffects = () => {
+        getActiveEffectsForGame(game.id).then(effects => {
+            if(mounted) setAllGameEffects(effects);
+        });
+    };
+    
+    fetchEffects();
+    const intervalId = setInterval(fetchEffects, 2000); // Poll for effects
+
+    return () => {
+        mounted = false;
+        clearInterval(intervalId);
+    }
+  }, [game?.id]);
+
 
   const eliminatePlayerRef = useRef(eliminateCurrentPlayer);
   const addNotificationRef = useRef(addNotification);
@@ -205,14 +229,14 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
   // Get active trap effects for current player
   const activeEffects = useMemo(
-    () => currentPlayer ? getActiveEffects(currentPlayer.id) : [],
-    [currentPlayer?.id, timerState?.remainingSeconds] // Re-check every second
+    () => (currentPlayer ? getActiveEffects(currentPlayer.id, allGameEffects) : []),
+    [currentPlayer?.id, allGameEffects] // Re-check when effects change
   );
 
   // Check if radar is jammed
   const radarIsJammed = useMemo(
-    () => currentPlayer ? isRadarJammed(currentPlayer.id) : false,
-    [currentPlayer?.id, activeEffects]
+    () => (currentPlayer ? isRadarJammed(currentPlayer.id, allGameEffects) : false),
+    [currentPlayer?.id, allGameEffects]
   );
 
   // Alerte de proximité pour la proie
@@ -390,12 +414,12 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           // Filter based on trap effects
           // Chasseur ne voit pas les joueurs invisibles
           if (isHunter && p.role === "prey") {
-            return isPlayerVisible(p.id, "hunter");
+            return isPlayerVisible(p.id, allGameEffects, "hunter");
           }
           return true;
         })
         .map((p) => {
-          const decoyPos = getDecoyPosition(p.id);
+          const decoyPos = getDecoyPosition(p.id, allGameEffects);
           
           return {
             id: p.id,
@@ -407,7 +431,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
             isCurrentPlayer: p.id === currentPlayer?.id,
           };
         }),
-    [players, currentPlayer?.id, isHunter]
+    [players, currentPlayer?.id, isHunter, allGameEffects]
   );
 
   const mapTraps = useMemo(
