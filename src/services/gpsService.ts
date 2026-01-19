@@ -262,6 +262,7 @@ export const checkProximityCapture = async (
  */
 export const checkTrapTriggers = async (
   playerId: string,
+  gameId: string,
   position: Position
 ): Promise<{ triggered: boolean; trapIds?: string[] }> => {
   try {
@@ -269,8 +270,17 @@ export const checkTrapTriggers = async (
     const { data: traps, error } = await supabase
       .from("traps")
       .select("id, latitude, longitude, radius_meters, game_id, player_id, trap_type, expires_at")
+      .eq("game_id", gameId)
       .eq("is_active", true)
       .gte("expires_at", new Date().toISOString());
+
+    // DEBUG: Log a game event to trace this function call
+    await supabase.from("game_events").insert({
+        game_id: gameId,
+        event_type: "debug_check_trap_triggers",
+        message: `Checking traps for ${playerId.substring(0,4)}. Found ${traps ? traps.length : 'null'} active traps.`,
+        player_id: playerId,
+    });
 
     if (error || !traps || traps.length === 0) {
       return { triggered: false };
@@ -283,50 +293,64 @@ export const checkTrapTriggers = async (
       // Skip own traps
       if (trap.player_id === playerId) continue;
 
-      const distance = calculateDistance(
-        position.latitude,
-        position.longitude,
-        trap.latitude,
-        trap.longitude
+      // NOUVELLE LOGIQUE: Le piège se déclenche instantanément sans condition de distance
+      triggeredTraps.push(trap.id);
+
+      // Mettre à jour le piège comme étant déclenché
+      await supabase
+        .from("traps")
+        .update({
+          is_active: false,
+          triggered_by: playerId,
+          triggered_at: new Date().toISOString(),
+        })
+        .eq("id", trap.id);
+
+      // Calculer la durée en minutes
+      const now = new Date();
+      const expiresAt = new Date(trap.expires_at);
+      const durationMinutes = Math.max(1, (expiresAt.getTime() - now.getTime()) / 60000);
+
+      // Déterminer la cible de l'effet
+      let affectedPlayerId = playerId;
+      const trapType = trap.trap_type as any;
+      const effectsThatTargetPrey = ['invisibility', 'decoy', 'speed_boost', 'fake_position'];
+
+      if (effectsThatTargetPrey.includes(trapType)) {
+        const { data: preyPlayer, error: preyError } = await supabase
+          .from('game_players')
+          .select('id')
+          .eq('game_id', trap.game_id)
+          .eq('role', 'prey')
+          .limit(1)
+          .single();
+
+        if (preyError) {
+          console.error("Could not find prey to apply effect:", preyError);
+        } else if (preyPlayer) {
+          affectedPlayerId = preyPlayer.id;
+          console.log(`Trap effect ${trapType} redirected to prey ${preyPlayer.id}`);
+        }
+      }
+
+      // Appliquer l'effet du piège
+      await applyTrapEffect(
+        trapType,
+        affectedPlayerId,
+        trap.id,
+        trap.game_id,
+        durationMinutes,
+        { lat: trap.latitude, lng: trap.longitude }
       );
 
-      if (distance <= trap.radius_meters) {
-        triggeredTraps.push(trap.id);
-
-        // Update trap as triggered
-        await supabase
-          .from("traps")
-          .update({
-            is_active: false,
-            triggered_by: playerId,
-            triggered_at: new Date().toISOString(),
-          })
-          .eq("id", trap.id);
-
-        // Calculate duration in minutes
-        const now = new Date();
-        const expiresAt = new Date(trap.expires_at);
-        const durationMinutes = Math.max(1, (expiresAt.getTime() - now.getTime()) / 60000);
-
-        // Apply trap effect
-        await applyTrapEffect(
-          trap.trap_type as any,
-          playerId,
-          trap.id,
-          trap.game_id,
-          durationMinutes,
-          { lat: trap.latitude, lng: trap.longitude }
-        );
-
-        // Create event (moved after effect application)
-        await supabase.from("game_events").insert({
-          game_id: trap.game_id,
-          player_id: playerId,
-          event_type: "trap_triggered",
-          message: `Vous avez dÃ©clenchÃ© un piÃ¨ge ${trap.trap_type} !`,
-          data: { trap_id: trap.id, distance, trap_type: trap.trap_type },
-        });
-      }
+      // Créer un événement de jeu
+      await supabase.from("game_events").insert({
+        game_id: trap.game_id,
+        player_id: playerId,
+        event_type: "trap_triggered",
+        message: `Vous avez déclenché un piège ${trap.trap_type} !`,
+        data: { trap_id: trap.id, distance: 0, trap_type: trap.trap_type }, // distance est maintenant 0
+      });
     }
 
     if (triggeredTraps.length > 0) {

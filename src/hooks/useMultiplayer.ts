@@ -633,7 +633,7 @@ export const useMultiplayer = () => {
         }
 
         // Check for trap triggers
-        await checkTrapTriggers(currentPlayer.id, position);
+        await checkTrapTriggers(currentPlayer.id, game.id, position);
       }
     },
     [currentPlayer, game, capturePrey]

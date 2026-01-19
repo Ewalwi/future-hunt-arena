@@ -190,11 +190,12 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   // Update position in database
   useEffect(() => {
     if (geo.latitude && geo.longitude && currentPlayer?.id) {
-      updatePosition(geo.latitude, geo.longitude);
+      updatePosition(geo.latitude, geo.longitude, geo.accuracy ?? 0);
     }
   }, [
     geo.latitude,
     geo.longitude,
+    geo.accuracy,
     currentPlayer?.id,
     updatePosition,
   ]);
