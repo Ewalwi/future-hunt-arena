@@ -528,7 +528,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
               <GameDashboard
                 role={isHunter ? "hunter" : "prey"}
                 target={
-                  // Chasseur : affiche infos complÃ¨tes de la proie
+                  // Chasseur : affiche infos complètes de la proie
                   isHunter && targetInfo && !radarIsJammed
                     ? { name: targetPlayer!.player_name, distance: targetInfo.distance, direction: targetInfo.bearing }
                     // Proie : affiche alerte generique si chasseur proche (sans direction precise)
@@ -595,7 +595,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                   <div className="flex items-center gap-3">
                     <MapPin className={`w-4 h-4 ${geo.isTracking ? "text-neon-green" : "text-destructive"}`} />
                     <span className="text-xs font-mono text-muted-foreground">
-                      {geo.isTracking ? `GPS: ${geo.accuracy?.toFixed(0)}m` : geo.error || "GPS dÃ©sactivÃ©"}
+                      {geo.isTracking ? `GPS: ${geo.accuracy?.toFixed(0)}m` : geo.error || "GPS désactivé"}
                     </span>
                   </div>
                   {!geo.isTracking && (
@@ -684,7 +684,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
               className="w-full shadow-lg"
               onClick={() => {
                 playType("scan");
-                addNotification("info", "Scan lancÃ©", "Recherche de la proie...");
+                addNotification("info", "Scan lancé", "Recherche de la proie...");
               }}
             >
               <Zap className="w-5 h-5 mr-2" />
@@ -702,7 +702,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           className="fixed bottom-24 left-1/2 -translate-x-1/2 z-10 p-3 bg-card/80 backdrop-blur-sm rounded-lg border border-primary/30"
         >
           <p className="text-sm text-center font-mono">
-            {selectedTrapLocation ? "Confirmez le type de piÃ¨ge" : "Touchez la carte pour placer un piÃ¨ge"}
+            {selectedTrapLocation ? "Confirmez le type de piège" : "Touchez la carte pour placer un piège"}
           </p>
         </motion.div>
       )}
@@ -755,13 +755,13 @@ function getDirectionLabel(degrees: number): string {
 
 function getTrapIcon(trapType: string): string {
   const icons: Record<string, string> = {
-    fake_position: 'ðŸ‘»',
-    radar_jam: 'ðŸ“±',
-    decoy: 'ðŸŽ¯',
-    speed_boost: 'âš¡',
-    invisibility: 'ðŸ‘ï¸',
+    fake_position: '👻',
+    radar_jam: '📡',
+    decoy: '🎯',
+    speed_boost: '⚡',
+    invisibility: '👁️',
   };
-  return icons[trapType] || 'âœ¨';
+  return icons[trapType] || '✨';
 }
 
 function getTrapName(trapType: string): string {
@@ -770,7 +770,7 @@ function getTrapName(trapType: string): string {
     radar_jam: 'Brouilleur',
     decoy: 'Hologramme',
     speed_boost: 'Boost vitesse',
-    invisibility: 'InvisibilitÃ©',
+    invisibility: 'Invisibilité',
   };
   return names[trapType] || trapType;
 }

@@ -31,6 +31,11 @@ import {
   checkTrapTriggers,
   Position,
 } from "@/services/gpsService";
+import {
+  applyTrapEffect,
+  getActiveEffectsForGame,
+  ActiveTrapEffect,
+} from "@/services/trapEffectsService";
 import { RealtimeChannel } from "@supabase/supabase-js";
 import {
   saveGameSession,
@@ -63,6 +68,7 @@ export const useMultiplayer = () => {
   const [players, setPlayers] = useState<Player[]>([]);
   const [currentPlayer, setCurrentPlayer] = useState<Player | null>(null);
   const [traps, setTraps] = useState<Trap[]>([]);
+  const [activeEffects, setActiveEffects] = useState<ActiveTrapEffect[]>([]);
   const [events, setEvents] = useState<GameEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -433,6 +439,7 @@ export const useMultiplayer = () => {
       setTraps([]);
       setEvents([]);
       setTimerState(null);
+      setActiveEffects([]);
 
       // Clear session
       clearGameSession();
@@ -738,7 +745,7 @@ export const useMultiplayer = () => {
     if (!game?.id) {
       // Cleanup if no game
       if (realtimeChannelRef.current) {
-        console.log("ðŸ”Œ Cleaning up realtime (no game)");
+        console.log("🔍 Cleaning up realtime (no game)");
         unsubscribeFromGame(realtimeChannelRef.current);
         realtimeChannelRef.current = null;
       }
@@ -767,6 +774,11 @@ export const useMultiplayer = () => {
       }
       if (state.traps.length > 0) setTraps(state.traps);
       if (state.recentEvents.length > 0) setEvents(state.recentEvents);
+      
+      // Also fetch active effects
+      getActiveEffectsForGame(game.id).then((effects) => {
+        if (effects.length > 0) setActiveEffects(effects);
+      });
     });
 
     // Setup realtime callbacks
@@ -807,9 +819,24 @@ export const useMultiplayer = () => {
         setTraps((prev) => [...prev, trap]);
       },
       onTrapTriggered: (trap) => {
+        // Update local state
         setTraps((prev) =>
           prev.map((t) => (t.id === trap.id ? trap : t))
         );
+
+        // If a player triggered it, apply the effect
+        if (trap.triggered_by) {
+          // Apply the actual effect (e.g., create invisibility, etc.)
+          // We'll use a default duration of 1 minute for all effects for now
+          applyTrapEffect(
+            trap.trap_type,
+            trap.triggered_by,
+            trap.id,
+            trap.game_id,
+            1, // duration in minutes
+            { lat: trap.latitude, lng: trap.longitude }
+          );
+        }
       },
       onEvent: (event) => {
         setEvents((prev) => {
@@ -845,6 +872,36 @@ export const useMultiplayer = () => {
       }
     };
   }, [game?.id]); // Only re-subscribe if game ID changes
+  
+  // Subscribe to trap effects for the whole game
+  useEffect(() => {
+    if (!game?.id) return;
+
+    // Fetch initial effects
+    getActiveEffectsForGame(game.id).then(setActiveEffects);
+
+    const channel = supabase
+      .channel(`trap_effects_game:${game.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'trap_effects',
+          filter: `game_id=eq.${game.id}`,
+        },
+        async () => {
+          const effects = await getActiveEffectsForGame(game.id);
+          setActiveEffects(effects);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      channel.unsubscribe();
+    };
+  }, [game?.id]);
+
 
   // Separate effect for timer subscription based on game status
   useEffect(() => {
@@ -880,6 +937,7 @@ export const useMultiplayer = () => {
     players,
     currentPlayer,
     traps,
+    activeEffects,
     events,
     loading,
     error,

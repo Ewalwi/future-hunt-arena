@@ -51,25 +51,27 @@ const CalibrationCountdown = ({
   useEffect(() => {
     if (geo.accuracy !== null && gpsStatus === "calibrating") {
       setAccuracyReadings((prev) => [...prev, geo.accuracy!].slice(-10)); // Keep last 10 readings
+    }
+  }, [geo.accuracy, gpsStatus]);
 
-      // Check if GPS is stable (accuracy < 20m and consistent)
-      if (accuracyReadings.length >= 5) {
-        const avgAccuracy =
-          accuracyReadings.reduce((a, b) => a + b, 0) / accuracyReadings.length;
-        const isStable =
-          avgAccuracy < 20 &&
-          Math.max(...accuracyReadings) - Math.min(...accuracyReadings) < 10;
+  // Check for GPS stability when accuracy readings change
+  useEffect(() => {
+    if (gpsStatus === "calibrating" && accuracyReadings.length >= 5) {
+      const avgAccuracy =
+        accuracyReadings.reduce((a, b) => a + b, 0) / accuracyReadings.length;
+      const isStable =
+        avgAccuracy < 20 &&
+        Math.max(...accuracyReadings) - Math.min(...accuracyReadings) < 10;
 
-        if (isStable && gpsStatus !== "calibrating") {
-          console.log(
-            "✅ GPS calibrated! Average accuracy:",
-            avgAccuracy.toFixed(1) + "m"
-          );
-          setGpsStatus("ready");
-        }
+      if (isStable) {
+        console.log(
+          "✅ GPS calibrated! Average accuracy:",
+          avgAccuracy.toFixed(1) + "m"
+        );
+        setGpsStatus("ready");
       }
     }
-  }, [geo.accuracy, gpsStatus, accuracyReadings]);
+  }, [accuracyReadings, gpsStatus]);
 
   // Use a ref to store the onComplete callback to prevent unnecessary re-runs of the effect
   const onCompleteRef = useRef(onComplete);
