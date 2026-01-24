@@ -1,9 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * Trap Effects Service
+ * Trap Effects Service - VERSION FINALE CORRIGÉE
  * 
  * Manages trap effects and their application on players
- * CORRECTION: Utilise Supabase pour synchronisation temps réel
+ * 
+ * ✅ LOGIQUE FINALE:
+ * - TOUS les pièges affectent la PERCEPTION du chasseur (sauf speed_boost)
+ * - effect_data contient targetPlayerId pour savoir quelle proie est concernée
+ * - Fonctions helper pour chasseurs
  */
 
 import { supabase } from "@/integrations/supabase/client";
@@ -25,7 +29,7 @@ export interface ActiveTrapEffect {
   data?: any;
 }
 
-// CORRECTION: Type explicite pour les données de la table trap_effects
+// Type explicite pour les données de la table trap_effects
 interface TrapEffectRow {
   id: string;
   game_id: string;
@@ -45,7 +49,6 @@ const generateFakePosition = (lat: number, lng: number): { lat: number; lng: num
   const distance = 50 + Math.random() * 150; // 50-200 meters
   const angle = Math.random() * 2 * Math.PI;
   
-  // Convert to lat/lng offset (approximate)
   const latOffset = (distance * Math.cos(angle)) / 111111;
   const lngOffset = (distance * Math.sin(angle)) / (111111 * Math.cos(lat * Math.PI / 180));
   
@@ -57,7 +60,11 @@ const generateFakePosition = (lat: number, lng: number): { lat: number; lng: num
 
 /**
  * Apply trap effect to a player
- * CORRECTION: Stocke l'effet dans Supabase pour synchronisation
+ * 
+ * ✅ LOGIQUE FINALE:
+ * - radar_jam/fake_position/decoy/invisibility: affecte CHASSEUR
+ * - effect_data contient targetPlayerId (la proie concernée)
+ * - speed_boost: affecte PROIE (buff réel)
  */
 export const applyTrapEffect = async (
   trapType: TrapEffect,
@@ -65,50 +72,53 @@ export const applyTrapEffect = async (
   trapId: string,
   gameId: string,
   durationMinutes: number,
-  trapPosition: { lat: number; lng: number }
+  trapPosition: { lat: number; lng: number },
+  targetPlayerId?: string  // ✅ NOUVEAU: ID de la proie concernée
 ): Promise<boolean> => {
   try {
     const expiresAt = new Date(Date.now() + durationMinutes * 60 * 1000);
     let effectData: any = {};
 
-    // Apply specific effect logic
     switch (trapType) {
       case 'fake_position': {
-        // Generate fake position 50-200m away from trap
         const fakePos = generateFakePosition(trapPosition.lat, trapPosition.lng);
-        effectData = { fakePosition: fakePos };
-        
-        // Update player position in DB with fake position
-        await supabase
-          .from('game_players')
-          .update({
-            latitude: fakePos.lat,
-            longitude: fakePos.lng,
-            position_accuracy: 999, // Mark as fake with high "inaccuracy"
-          })
-          .eq('id', affectedPlayerId);
+        effectData = { 
+          targetPlayerId,  // ✅ Quelle proie est leurre
+          fakePosition: fakePos 
+        };
+        console.log(`📍 Chasseur ${affectedPlayerId.substring(0, 8)} verra proie ${targetPlayerId?.substring(0, 8)} à position fausse`);
         break;
       }
+      
       case 'radar_jam':
         effectData = { radarJammed: true };
+        console.log(`📡 Radar jam sur chasseur ${affectedPlayerId.substring(0, 8)}`);
         break;
 
       case 'invisibility':
-        effectData = { invisible: true };
+        effectData = { 
+          targetPlayerId  // ✅ Quelle proie est invisible
+        };
+        console.log(`👻 Chasseur ${affectedPlayerId.substring(0, 8)} ne verra plus proie ${targetPlayerId?.substring(0, 8)}`);
         break;
 
       case 'speed_boost':
         effectData = { speedMultiplier: 2 };
+        console.log(`⚡ Speed boost x2 pour proie ${affectedPlayerId.substring(0, 8)}`);
         break;
 
       case 'decoy': {
         const decoyPos = generateFakePosition(trapPosition.lat, trapPosition.lng);
-        effectData = { decoyPosition: decoyPos };
+        effectData = { 
+          targetPlayerId,  // ✅ Quelle proie a un clone
+          decoyPosition: decoyPos 
+        };
+        console.log(`🎯 Chasseur ${affectedPlayerId.substring(0, 8)} verra clone de proie ${targetPlayerId?.substring(0, 8)}`);
         break;
       }
     }
 
-    // CORRECTION: Stocker l'effet dans Supabase
+    // Stocker l'effet dans Supabase
     const { error: insertError } = await supabase
       .from('trap_effects')
       .insert({
@@ -127,7 +137,8 @@ export const applyTrapEffect = async (
 
     console.log('✅ Trap effect applied:', {
       trapType,
-      playerId: affectedPlayerId.substring(0, 8),
+      affectedPlayer: affectedPlayerId.substring(0, 8),
+      targetPlayer: targetPlayerId?.substring(0, 8),
       duration: durationMinutes,
     });
 
@@ -150,7 +161,6 @@ export const getActiveEffects = (playerId: string, allEffects: ActiveTrapEffect[
  */
 export const getActiveEffectsForPlayer = async (playerId: string): Promise<ActiveTrapEffect[]> => {
   try {
-    // CORRECTION: Cast explicite du type de retour
     const { data, error } = await supabase
       .from('trap_effects')
       .select('*')
@@ -180,7 +190,6 @@ export const getActiveEffectsForPlayer = async (playerId: string): Promise<Activ
  */
 export const getActiveEffectsForGame = async (gameId: string): Promise<ActiveTrapEffect[]> => {
     try {
-      // CORRECTION: Cast explicite du type de retour
       const { data, error } = await supabase
         .from('trap_effects')
         .select('*')
@@ -206,53 +215,98 @@ export const getActiveEffectsForGame = async (gameId: string): Promise<ActiveTra
   };
 
 /**
- * Check if player's radar is jammed (from a pre-fetched list, synchronous)
+ * Check if hunter's radar is jammed
  */
-export const isRadarJammed = (playerId: string, allEffects: ActiveTrapEffect[]): boolean => {
+export const isRadarJammed = (hunterId: string, allEffects: ActiveTrapEffect[]): boolean => {
     return allEffects.some(
-        (effect) => effect.playerId === playerId && effect.trapType === 'radar_jam' && effect.expiresAt.getTime() > Date.now()
+        (effect) => effect.playerId === hunterId && effect.trapType === 'radar_jam' && effect.expiresAt.getTime() > Date.now()
     );
 };
 
 /**
- * Check if a player should be visible to others (from a pre-fetched list, synchronous)
+ * ✅ NOUVEAU: Get displayed position for a hunter viewing a prey
+ * Returns fake position if hunter has fake_position effect for this prey
  */
-export const isPlayerVisible = (playerId: string, allEffects: ActiveTrapEffect[], viewerRole: 'hunter' | 'prey'): boolean => {
-    // Prey can always see other prey, hunters can always see other hunters
-    // This function is for cross-role visibility
-    if (viewerRole === 'hunter') {
-        const isInvisible = allEffects.some(
-            (effect) => effect.playerId === playerId && effect.trapType === 'invisibility' && effect.expiresAt.getTime() > Date.now()
-        );
-        return !isInvisible;
-    }
-    // For now, prey can always see hunters if they are close (range check is in LiveGame.tsx)
-    return true;
+export const getDisplayedPositionForHunter = (
+  hunterId: string,
+  preyId: string,
+  allEffects: ActiveTrapEffect[],
+  realPosition: { lat: number; lng: number }
+): { lat: number; lng: number } => {
+  const fakeEffect = allEffects.find(
+    (effect) => 
+      effect.playerId === hunterId &&        // Effet sur le chasseur
+      effect.trapType === 'fake_position' &&
+      effect.data?.targetPlayerId === preyId && // Pour cette proie
+      effect.expiresAt.getTime() > Date.now()
+  );
+  
+  if (fakeEffect) {
+    console.log(`🎭 Chasseur voit position fausse pour proie ${preyId.substring(0, 8)}`);
+    return fakeEffect.data.fakePosition;
+  }
+  
+  return realPosition;
 };
 
 /**
- * Gets the decoy position for a player if the effect is active (from a pre-fetched list, synchronous)
+ * ✅ NOUVEAU: Get decoy position if hunter has decoy effect for this prey
  */
-export const getDecoyPosition = (playerId: string, allEffects: ActiveTrapEffect[]): { lat: number; lng: number } | null => {
-    const playerEffects = allEffects.filter(effect => effect.playerId === playerId && effect.expiresAt.getTime() > Date.now());
-
-    const decoyEffect = playerEffects.find(
-        (effect) => effect.trapType === 'decoy' && effect.data?.decoyPosition
-    );
-    if (decoyEffect) {
-        return decoyEffect.data.decoyPosition;
-    }
-
-    const fakePositionEffect = playerEffects.find(
-        (effect) => effect.trapType === 'fake_position' && effect.data?.fakePosition
-    );
-    if (fakePositionEffect) {
-        return fakePositionEffect.data.fakePosition;
-    }
-
-    return null;
+export const getDecoyPositionForHunter = (
+  hunterId: string,
+  preyId: string,
+  allEffects: ActiveTrapEffect[]
+): { lat: number; lng: number } | null => {
+  const decoyEffect = allEffects.find(
+    (effect) => 
+      effect.playerId === hunterId &&
+      effect.trapType === 'decoy' &&
+      effect.data?.targetPlayerId === preyId &&
+      effect.expiresAt.getTime() > Date.now()
+  );
+  
+  if (decoyEffect) {
+    console.log(`🎯 Chasseur voit clone pour proie ${preyId.substring(0, 8)}`);
+    return decoyEffect.data.decoyPosition;
+  }
+  
+  return null;
 };
 
+/**
+ * ✅ NOUVEAU: Check if prey is invisible for this hunter
+ */
+export const isPreyInvisibleForHunter = (
+  hunterId: string,
+  preyId: string,
+  allEffects: ActiveTrapEffect[]
+): boolean => {
+  return allEffects.some(
+    (effect) => 
+      effect.playerId === hunterId &&
+      effect.trapType === 'invisibility' &&
+      effect.data?.targetPlayerId === preyId &&
+      effect.expiresAt.getTime() > Date.now()
+  );
+};
+
+/**
+ * Get speed multiplier for a player (for speed_boost)
+ */
+export const getSpeedMultiplier = (playerId: string, allEffects: ActiveTrapEffect[]): number => {
+  const speedBoostEffect = allEffects.find(
+    (effect) => 
+      effect.playerId === playerId && 
+      effect.trapType === 'speed_boost' &&
+      effect.expiresAt.getTime() > Date.now()
+  );
+  
+  if (speedBoostEffect) {
+    return speedBoostEffect.data?.speedMultiplier || 2;
+  }
+  
+  return 1;
+};
 
 /**
  * Check if player has specific effect active

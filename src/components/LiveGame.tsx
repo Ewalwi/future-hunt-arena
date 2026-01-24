@@ -364,11 +364,20 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         );
         return;
       }
+
+      const trapDurations: Record<Trap["trap_type"], number> = {
+        invisibility: 2,
+        decoy: 5,
+        fake_position: 5,
+        radar_jam: 5,
+        speed_boost: 5,
+      };
+
       const success = await placeTrap(
         trapType,
         selectedTrapLocation.lat,
         selectedTrapLocation.lng,
-        5
+        trapDurations[trapType] || 5
       );
       if (success) {
         addNotificationRef.current("success", "Piège déployé", `${trapType} activé !`);
@@ -407,33 +416,53 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
-  const mapPlayers = useMemo(
-    () =>
-      players
-        .filter((p) => p.latitude && p.longitude)
-        .filter((p) => {
-          // Filter based on trap effects
-          // Chasseur ne voit pas les joueurs invisibles
-          if (isHunter && p.role === "prey") {
-            return isPlayerVisible(p.id, allGameEffects, "hunter");
-          }
-          return true;
-        })
-        .map((p) => {
-          const decoyPos = getDecoyPosition(p.id, allGameEffects);
-          
-          return {
-            id: p.id,
-            name: p.player_name,
-            // Use decoy position if active, otherwise real position
-            latitude: decoyPos ? decoyPos.lat : p.latitude!,
-            longitude: decoyPos ? decoyPos.lng : p.longitude!,
-            role: p.role as "hunter" | "prey" | "waiting",
-            isCurrentPlayer: p.id === currentPlayer?.id,
-          };
-        }),
-    [players, currentPlayer?.id, isHunter, allGameEffects]
-  );
+  const mapPlayers = useMemo(() => {
+    const regularPlayers = players
+      .filter((p) => p.latitude && p.longitude)
+      .filter((p) => {
+        // Chasseur ne voit pas les joueurs invisibles
+        if (isHunter && p.role === "prey") {
+          return isPlayerVisible(p.id, allGameEffects, "hunter");
+        }
+        return true;
+      })
+      .map((p) => {
+        // BUGFIX: Always use real position for actual players
+        return {
+          id: p.id,
+          name: p.player_name,
+          latitude: p.latitude!,
+          longitude: p.longitude!,
+          role: p.role as "hunter" | "prey" | "waiting",
+          isCurrentPlayer: p.id === currentPlayer?.id,
+        };
+      });
+
+    // BUGFIX: Create separate markers for decoys/clones
+    const decoyPlayers = allGameEffects
+      .filter(
+        (effect) =>
+          (effect.trapType === "decoy" && effect.data?.decoyPosition) ||
+          (effect.trapType === "fake_position" && effect.data?.fakePosition)
+      )
+      .map((effect, index) => {
+        const decoyPos =
+          effect.data.decoyPosition || effect.data.fakePosition;
+        if (!decoyPos) return null;
+
+        return {
+          id: `decoy-${effect.id}-${index}`, // Unique ID for the decoy marker
+          name: "Clone", // Generic name for the decoy
+          latitude: decoyPos.lat,
+          longitude: decoyPos.lng,
+          role: "prey" as const, // Decoys should appear as prey
+          isCurrentPlayer: false,
+        };
+      })
+      .filter((p): p is NonNullable<typeof p> => p !== null);
+
+    return [...regularPlayers, ...decoyPlayers];
+  }, [players, currentPlayer?.id, isHunter, allGameEffects]);
 
   const mapTraps = useMemo(
     () =>

@@ -1,15 +1,15 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+﻿/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * GPS and Position Service - VERSION FINALE CLEAN
  * 
  * Handles GPS tracking, position updates, and geospatial calculations
  * Optimized for battery life and network usage
  * 
- * ✅ CORRECTIONS APPLIQUÉES:
- * - checkProximityCapture vérifie le rôle du chasseur
- * - checkTrapTriggers déclenche sans distance (tous les pièges actifs)
- * - Logique claire sur qui déclenche et qui est affecté
- * - Logs détaillés pour debugging
+ * âœ… CORRECTIONS APPLIQUÃ‰ES:
+ * - checkProximityCapture vÃ©rifie le rÃ´le du chasseur
+ * - checkTrapTriggers dÃ©clenche sans distance (tous les piÃ¨ges actifs)
+ * - Logique claire sur qui dÃ©clenche et qui est affectÃ©
+ * - Logs dÃ©taillÃ©s pour debugging
  */
 
 import { supabase } from "@/integrations/supabase/client";
@@ -140,7 +140,7 @@ export const updatePlayerPosition = async (
 
     lastPositionUpdate[playerId] = now;
 
-    console.log("📍 Position updated:", {
+    console.log("ðŸ“ Position updated:", {
       playerId: playerId.substring(0, 8),
       accuracy: position.accuracy.toFixed(1),
       throttled: !forceUpdate,
@@ -148,7 +148,7 @@ export const updatePlayerPosition = async (
 
     return { success: true };
   } catch (error) {
-    console.error("❌ Error updating position:", error);
+    console.error("âŒ Error updating position:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),
@@ -195,7 +195,7 @@ export const getGamePositions = async (
 
     return { success: true, positions };
   } catch (error) {
-    console.error("❌ Error fetching positions:", error);
+    console.error("âŒ Error fetching positions:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : String(error),
@@ -206,12 +206,12 @@ export const getGamePositions = async (
 /**
  * Check for proximity captures (hunter catching prey)
  * 
- * ✅ SÉCURISÉ: Vérifie que l'appelant est bien un chasseur vivant
+ * âœ… SÃ‰CURISÃ‰: VÃ©rifie que l'appelant est bien un chasseur vivant
  * 
  * @param gameId - ID de la partie
  * @param hunterId - ID du joueur qui tente de capturer
  * @param hunterPosition - Position du joueur
- * @param captureRadius - Rayon de capture en mètres (défaut: 5m)
+ * @param captureRadius - Rayon de capture en mÃ¨tres (dÃ©faut: 5m)
  * @returns Objet avec captured, preyId et distance
  */
 export const checkProximityCapture = async (
@@ -225,7 +225,7 @@ export const checkProximityCapture = async (
   distance?: number;
 }> => {
   try {
-    // ✅ ÉTAPE 1: Vérifier que le joueur qui appelle est bien un chasseur
+    // âœ… Ã‰TAPE 1: VÃ©rifier que le joueur qui appelle est bien un chasseur
     const { data: hunterData, error: hunterError } = await supabase
       .from("game_players")
       .select("role, status")
@@ -234,29 +234,29 @@ export const checkProximityCapture = async (
       .single();
 
     if (hunterError || !hunterData) {
-      console.log("❌ Joueur non trouvé:", hunterId);
+      console.log("âŒ Joueur non trouvÃ©:", hunterId);
       return { captured: false };
     }
 
-    // ✅ SÉCURITÉ: Si ce n'est pas un chasseur, refuser
+    // âœ… SÃ‰CURITÃ‰: Si ce n'est pas un chasseur, refuser
     if (hunterData.role !== "hunter") {
-      console.log("⚠️ Tentative de capture par un non-chasseur ignorée:", {
+      console.log("âš ï¸ Tentative de capture par un non-chasseur ignorÃ©e:", {
         playerId: hunterId.substring(0, 8),
         role: hunterData.role,
       });
       return { captured: false };
     }
 
-    // ✅ SÉCURITÉ: Si le chasseur n'est pas vivant, refuser
+    // âœ… SÃ‰CURITÃ‰: Si le chasseur n'est pas vivant, refuser
     if (hunterData.status !== "alive") {
-      console.log("⚠️ Chasseur non vivant tente de capturer:", {
+      console.log("âš ï¸ Chasseur non vivant tente de capturer:", {
         playerId: hunterId.substring(0, 8),
         status: hunterData.status,
       });
       return { captured: false };
     }
 
-    // ✅ ÉTAPE 2: Chercher la proie vivante la plus proche
+    // âœ… Ã‰TAPE 2: Chercher la proie vivante la plus proche
     const { data: prey, error } = await supabase
       .from("game_players")
       .select("id, latitude, longitude, role, status")
@@ -271,7 +271,7 @@ export const checkProximityCapture = async (
       return { captured: false };
     }
 
-    // ✅ ÉTAPE 3: Calculer la distance
+    // âœ… Ã‰TAPE 3: Calculer la distance
     const distance = calculateDistance(
       hunterPosition.latitude,
       hunterPosition.longitude,
@@ -279,9 +279,9 @@ export const checkProximityCapture = async (
       prey.longitude
     );
 
-    // ✅ ÉTAPE 4: Vérifier si dans le rayon de capture
+    // âœ… Ã‰TAPE 4: VÃ©rifier si dans le rayon de capture
     if (distance <= captureRadius) {
-      console.log("🎯 Capture detected!", {
+      console.log("ðŸŽ¯ Capture detected!", {
         hunterId: hunterId.substring(0, 8),
         preyId: prey.id.substring(0, 8),
         distance: `${distance}m`,
@@ -297,7 +297,7 @@ export const checkProximityCapture = async (
 
     return { captured: false, distance };
   } catch (error) {
-    console.error("❌ Error checking proximity capture:", error);
+    console.error("âŒ Error checking proximity capture:", error);
     return { captured: false };
   }
 };
@@ -305,16 +305,16 @@ export const checkProximityCapture = async (
 /**
  * Check if player triggered any active traps
  * 
- * ✅ RÈGLES:
- * - Seuls les CHASSEURS peuvent déclencher des pièges
- * - TOUS les pièges actifs sont déclenchés (pas de vérification de distance)
- * - Les pièges sont posés par les PROIES
+ * âœ… RÃˆGLES:
+ * - Seuls les CHASSEURS peuvent dÃ©clencher des piÃ¨ges
+ * - TOUS les piÃ¨ges actifs sont dÃ©clenchÃ©s (pas de vÃ©rification de distance)
+ * - Les piÃ¨ges sont posÃ©s par les PROIES
  * - radar_jam/fake_position/decoy affectent le CHASSEUR
  * - invisibility/speed_boost affectent la PROIE
  * 
- * @param playerId - ID du joueur (doit être un chasseur)
+ * @param playerId - ID du joueur (doit Ãªtre un chasseur)
  * @param gameId - ID de la partie
- * @param position - Position actuelle du joueur (non utilisée pour la distance)
+ * @param position - Position actuelle du joueur (non utilisÃ©e pour la distance)
  * @returns Objet avec triggered et trapIds
  */
 export const checkTrapTriggers = async (
@@ -323,7 +323,7 @@ export const checkTrapTriggers = async (
   position: Position
 ): Promise<{ triggered: boolean; trapIds?: string[] }> => {
   try {
-    // ✅ ÉTAPE 1: Vérifier le rôle du joueur
+    // âœ… Ã‰TAPE 1: VÃ©rifier le rÃ´le du joueur
     const { data: playerData, error: playerError } = await supabase
       .from("game_players")
       .select("role, status")
@@ -332,25 +332,25 @@ export const checkTrapTriggers = async (
       .single();
 
     if (playerError || !playerData) {
-      console.log("❌ Joueur non trouvé pour checkTrapTriggers:", playerId);
+      console.log("âŒ Joueur non trouvÃ© pour checkTrapTriggers:", playerId);
       return { triggered: false };
     }
 
-    // ✅ SÉCURITÉ: Seuls les CHASSEURS peuvent déclencher des pièges
+    // âœ… SÃ‰CURITÃ‰: Seuls les CHASSEURS peuvent dÃ©clencher des piÃ¨ges
     if (playerData.role !== "hunter") {
-      console.log("⚠️ Non-chasseur a tenté de déclencher des pièges:", {
+      console.log("âš ï¸ Non-chasseur a tentÃ© de dÃ©clencher des piÃ¨ges:", {
         playerId: playerId.substring(0, 8),
         role: playerData.role,
       });
       return { triggered: false };
     }
 
-    // ✅ SÉCURITÉ: Le chasseur doit être vivant
+    // âœ… SÃ‰CURITÃ‰: Le chasseur doit Ãªtre vivant
     if (playerData.status !== "alive") {
       return { triggered: false };
     }
 
-    // ✅ ÉTAPE 2: Récupérer TOUS les pièges actifs de la partie
+    // âœ… Ã‰TAPE 2: RÃ©cupÃ©rer TOUS les piÃ¨ges actifs de la partie
     const { data: traps, error } = await supabase
       .from("traps")
       .select("id, latitude, longitude, radius_meters, game_id, player_id, trap_type, expires_at")
@@ -359,7 +359,7 @@ export const checkTrapTriggers = async (
       .gte("expires_at", new Date().toISOString());
 
     if (error) {
-      console.error("❌ Erreur récupération pièges:", error);
+      console.error("âŒ Erreur rÃ©cupÃ©ration piÃ¨ges:", error);
       return { triggered: false };
     }
 
@@ -367,15 +367,15 @@ export const checkTrapTriggers = async (
       return { triggered: false };
     }
 
-    console.log(`🔍 ${traps.length} piège(s) actif(s) trouvé(s) - Déclenchement immédiat`);
+    console.log(`ðŸ” ${traps.length} piÃ¨ge(s) actif(s) trouvÃ©(s) - DÃ©clenchement immÃ©diat`);
 
     const triggeredTraps: string[] = [];
 
-    // ✅ ÉTAPE 3: Déclencher TOUS les pièges actifs
+    // âœ… Ã‰TAPE 3: DÃ©clencher TOUS les piÃ¨ges actifs
     for (const trap of traps) {
-      console.log(`💥 Déclenchement piège ${trap.trap_type} (ID: ${trap.id.substring(0, 8)})`);
+      console.log(`ðŸ’¥ DÃ©clenchement piÃ¨ge ${trap.trap_type} (ID: ${trap.id.substring(0, 8)})`);
 
-      // ✅ ÉTAPE 3A: Désactiver le piège
+      // âœ… Ã‰TAPE 3A: DÃ©sactiver le piÃ¨ge
       const { error: updateError } = await supabase
         .from("traps")
         .update({
@@ -386,37 +386,37 @@ export const checkTrapTriggers = async (
         .eq("id", trap.id);
 
       if (updateError) {
-        console.error("❌ Erreur désactivation piège:", updateError);
+        console.error("âŒ Erreur dÃ©sactivation piÃ¨ge:", updateError);
         continue;
       }
 
-      // ✅ ÉTAPE 3B: Calculer la durée restante
+      // âœ… Ã‰TAPE 3B: Calculer la durÃ©e restante
       const now = new Date();
       const expiresAt = new Date(trap.expires_at);
       const durationMinutes = Math.max(1, (expiresAt.getTime() - now.getTime()) / 60000);
 
-      // ✅ ÉTAPE 3C: Déterminer qui est affecté par l'effet
+      // âœ… Ã‰TAPE 3C: DÃ©terminer qui est affectÃ© par l'effet
       let affectedPlayerId: string;
       const trapType = trap.trap_type;
 
-      // Pièges affectant le CHASSEUR (celui qui déclenche)
+      // PiÃ¨ges affectant le CHASSEUR (celui qui dÃ©clenche)
       const hunterAffectedTraps = ['radar_jam', 'fake_position', 'decoy'];
       
-      // Pièges affectant la PROIE (celle qui a posé le piège)
+      // PiÃ¨ges affectant la PROIE (celle qui a posÃ© le piÃ¨ge)
       const preyAffectedTraps = ['invisibility', 'speed_boost'];
 
       if (hunterAffectedTraps.includes(trapType)) {
         affectedPlayerId = playerId; // Le chasseur
-        console.log(`  → Affecte le chasseur ${playerId.substring(0, 8)}`);
+        console.log(`  â†’ Affecte le chasseur ${playerId.substring(0, 8)}`);
       } else if (preyAffectedTraps.includes(trapType)) {
-        affectedPlayerId = trap.player_id; // La proie qui a posé le piège
-        console.log(`  → Affecte la proie ${trap.player_id.substring(0, 8)}`);
+        affectedPlayerId = trap.player_id; // La proie qui a posÃ© le piÃ¨ge
+        console.log(`  â†’ Affecte la proie ${trap.player_id.substring(0, 8)}`);
       } else {
-        console.warn(`⚠️ Type de piège inconnu: ${trapType}`);
+        console.warn(`âšï¸ Type de piÃ¨ge inconnu: ${trapType}`);
         continue;
       }
 
-      // ✅ ÉTAPE 3D: Appliquer l'effet du piège
+      // âœ… Ã‰TAPE 3D: Appliquer l'effet du piÃ¨ge
       const effectApplied = await applyTrapEffect(
         trapType as any,
         affectedPlayerId,
@@ -427,16 +427,16 @@ export const checkTrapTriggers = async (
       );
 
       if (!effectApplied) {
-        console.error(`❌ Échec application effet piège ${trapType}`);
+        console.error(`âŒ Ã‰chec application effet piÃ¨ge ${trapType}`);
         continue;
       }
 
-      // ✅ ÉTAPE 3E: Créer un événement de jeu
+      // âœ… Ã‰TAPE 3E: CrÃ©er un Ã©vÃ©nement de jeu
       await supabase.from("game_events").insert({
         game_id: trap.game_id,
-        player_id: playerId, // Le chasseur qui déclenche
+        player_id: playerId, // Le chasseur qui dÃ©clenche
         event_type: "trap_triggered",
-        message: `Un piège ${trap.trap_type} a été déclenché !`,
+        message: `Un piÃ¨ge ${trap.trap_type} a Ã©tÃ© dÃ©clenchÃ© !`,
         data: { 
           trap_id: trap.id, 
           trap_type: trap.trap_type,
@@ -449,9 +449,9 @@ export const checkTrapTriggers = async (
       triggeredTraps.push(trap.id);
     }
 
-    // ✅ ÉTAPE 4: Log final
+    // âœ… Ã‰TAPE 4: Log final
     if (triggeredTraps.length > 0) {
-      console.log("✅ Pièges déclenchés avec succès:", {
+      console.log("âœ… PiÃ¨ges dÃ©clenchÃ©s avec succÃ¨s:", {
         hunterId: playerId.substring(0, 8),
         count: triggeredTraps.length,
         trapIds: triggeredTraps.map(id => id.substring(0, 8)),
@@ -463,7 +463,7 @@ export const checkTrapTriggers = async (
       trapIds: triggeredTraps.length > 0 ? triggeredTraps : undefined,
     };
   } catch (error) {
-    console.error("❌ Error checking trap triggers:", error);
+    console.error("âŒ Error checking trap triggers:", error);
     return { triggered: false };
   }
 };
@@ -500,3 +500,6 @@ export const estimateBatteryDrain = (
   const drainPerHour = enableHighAccuracy ? 5 : 2;
   return (drainPerHour * trackingDurationMinutes) / 60;
 };
+
+
+
