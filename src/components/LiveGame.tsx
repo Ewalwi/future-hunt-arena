@@ -34,12 +34,11 @@ import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import { useClickSound } from "@/hooks/useClickSound";
 import type { Player, Trap } from "@/services/realtimeSyncService";
 import { 
-  getActiveEffects, 
-  isPlayerVisible, 
+  getActiveEffects,
   isRadarJammed,
-  getDecoyPosition,
   getActiveEffectsForGame,
   ActiveTrapEffect,
+  isPreyInvisibleForHunter,
 } from "@/services/trapEffectsService";
 
 interface LiveGameProps {
@@ -422,7 +421,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       .filter((p) => {
         // Chasseur ne voit pas les joueurs invisibles
         if (isHunter && p.role === "prey") {
-          return isPlayerVisible(p.id, allGameEffects, "hunter");
+          return !isPreyInvisibleForHunter(currentPlayer.id, p.id, allGameEffects);
         }
         return true;
       })
@@ -816,8 +815,3 @@ function getTrapColor(trapType: string): string {
 }
 
 export default LiveGame;
-
-
-
-
-
