@@ -35,7 +35,7 @@ const DefeatScreen = ({ winnerName, onBackToMenu }: DefeatScreenProps) => {
           Le vainqueur est <span className="text-primary">{winnerName}</span>.
         </p>
         <p className="text-sm text-muted-foreground">
-          Meilleure chance la prochaine fois.
+          Vous aurez plus de chance la prochaine fois !
         </p>
       </motion.div>
 
