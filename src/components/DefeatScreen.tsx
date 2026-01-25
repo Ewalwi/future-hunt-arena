@@ -1,6 +1,8 @@
 import { motion } from "framer-motion";
 import { Skull } from "lucide-react";
 import { Button } from "./ui/button";
+import { useFeedback } from "@/hooks/useFeedback";
+import { useEffect } from "react";
 
 interface DefeatScreenProps {
   winnerName: string;
@@ -8,6 +10,13 @@ interface DefeatScreenProps {
 }
 
 const DefeatScreen = ({ winnerName, onBackToMenu }: DefeatScreenProps) => {
+  const feedback = useFeedback();
+
+  useEffect(() => {
+    // Déclencher le feedback de défaite
+    feedback.trigger('defeat', { volume: 0.6 });
+  }, [feedback]);
+
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/90 backdrop-blur-sm p-6"

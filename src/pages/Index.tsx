@@ -7,6 +7,8 @@ import LiveGame from "@/components/LiveGame";
 import VictoryScreen from "@/components/VictoryScreen";
 import CalibrationCountdown from "@/components/CalibrationCountdown";
 import BackgroundMusic from "@/components/BackgroundMusic"; // Added import
+import GameTutorial from "@/components/tutorial/GameTutorial";
+import NetworkIndicator from "@/components/NetworkIndicator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useClickSound } from "@/hooks/useClickSound";
@@ -30,6 +32,11 @@ type GameState = "menu" | "create" | "join" | "lobby" | "calibrating" | "playing
 
 const Index = () => {
   const [gameState, setGameState] = useState<GameState>("menu");
+  const [showTutorial, setShowTutorial] = useState(() => {
+    // Afficher le tutoriel seulement si c'est la première fois
+    const hasSeenTutorial = localStorage.getItem('hasSeenTutorial');
+    return !hasSeenTutorial;
+  });
   const [playerName, setPlayerName] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [copied, setCopied] = useState(false);
@@ -187,8 +194,28 @@ const Index = () => {
     return players.find((p) => p.id === game.winner_id);
   }, [game?.status, game?.winner_id, players]);
 
+  const handleTutorialComplete = () => {
+    localStorage.setItem('hasSeenTutorial', 'true');
+    setShowTutorial(false);
+  };
+
+  const handleTutorialSkip = () => {
+    localStorage.setItem('hasSeenTutorial', 'true');
+    setShowTutorial(false);
+  };
+
   return (
     <div className="min-h-screen relative overflow-hidden">
+      {/* Network Indicator */}
+      <NetworkIndicator position="top-right" showOnlyWhenPoor={false} />
+      
+      {/* Tutorial */}
+      {showTutorial && (
+        <GameTutorial
+          onComplete={handleTutorialComplete}
+          onSkip={handleTutorialSkip}
+        />
+      )}
       <BackgroundMusic src={audioSrc} /> {/* Added BackgroundMusic with dynamic src */}
       {/* Background effects */}
       <div className="fixed inset-0 cyber-grid" />
@@ -337,6 +364,13 @@ const Index = () => {
               Créé par Ewalwi
               <br />
               v1.0.1 // MULTIJOUEUR ACTIVE
+              <br />
+              <button
+                onClick={() => setShowTutorial(true)}
+                className="text-primary hover:underline mt-2"
+              >
+                🎯 Revoir le tutoriel
+              </button>
             </motion.div>
           </motion.div>
         )}

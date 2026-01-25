@@ -1,6 +1,8 @@
 import { motion } from "framer-motion";
 import { Crown } from "lucide-react";
 import { Button } from "./ui/button";
+import { useFeedback, createParticleEffect } from "@/hooks/useFeedback";
+import { useEffect } from "react";
 
 interface VictoryScreenProps {
   winnerName: string;
@@ -8,6 +10,23 @@ interface VictoryScreenProps {
 }
 
 const VictoryScreen = ({ winnerName, onBackToMenu }: VictoryScreenProps) => {
+  const feedback = useFeedback();
+
+  useEffect(() => {
+    // Déclencher le feedback de victoire
+    feedback.trigger('victory', { volume: 0.7 });
+    
+    // Effet de particules au centre
+    setTimeout(() => {
+      createParticleEffect({ 
+        x: window.innerWidth / 2, 
+        y: window.innerHeight / 2, 
+        color: '#ffd700', 
+        count: 50 
+      });
+    }, 300);
+  }, [feedback]);
+
   return (
     <div
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/90 backdrop-blur-sm p-6"

@@ -32,6 +32,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useGeolocation, calculateDistance, calculateBearing } from "@/hooks/useGeolocation";
 import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import { useClickSound } from "@/hooks/useClickSound";
+import { useFeedback, createParticleEffect } from "@/hooks/useFeedback";
 import type { Player, Trap } from "@/services/realtimeSyncService";
 import { 
   getActiveEffects,
@@ -110,6 +111,15 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   });
 
   const { playType } = useClickSound();
+  const feedback = useFeedback();
+
+  // Précharger les sons au montage
+  useEffect(() => {
+    feedback.preloadSounds([
+      '/audio/futuristic-synthwave.mp3',
+      '/audio/cyberpunk-futuristic.mp3',
+    ]);
+  }, [feedback]);
 
   // Hook pour tracker les types de pièges déjà utilisés
   const usedTrapTypes = useUsedTrapTypes(traps, currentPlayer?.id);
@@ -250,13 +260,11 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         "Un chasseur est détecté à proximité !"
       );
 
-      // Vibration si supporté
-      if ('vibrate' in navigator) {
-        navigator.vibrate([200, 100, 200]);
-      }
+      // Feedback amélioré
+      feedback.trigger('danger_close', { volume: 0.7 });
     }
     prevTargetPlayerRef.current = targetPlayer;
-  }, [targetPlayer, isPrey, addNotification]);
+  }, [targetPlayer, isPrey, addNotification, feedback]);
 
   const targetInfo = useMemo(() => {
     if (
@@ -312,8 +320,12 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         const success = await capturePrey(targetPlayer.id);
         if (success) {
           addNotificationRef.current("success", "Capture !", "Vous avez capturé la proie");
+          feedback.trigger('capture', { volume: 0.8 });
+          // Effet visuel de particules au centre de l'écran
+          createParticleEffect({ x: window.innerWidth / 2, y: window.innerHeight / 2, color: '#ff0044', count: 30 });
         } else {
           addNotificationRef.current("danger", "Échec", "La tentative de capture a échoué");
+          feedback.trigger('error');
         }
       })();
       const t = setTimeout(() => setCaptureCooldown(false), 5000);
@@ -325,6 +337,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     targetPlayer,
     capturePrey,
     captureCooldown,
+    feedback,
   ]);
 
   useEffect(() => {
@@ -361,6 +374,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           "Emplacement requis",
           "Touchez la carte pour choisir un emplacement"
         );
+        feedback.trigger('warning');
         return;
       }
 
@@ -380,6 +394,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       );
       if (success) {
         addNotificationRef.current("success", "Piège déployé", `${trapType} activé !`);
+        feedback.trigger('trap_placed', { volume: 0.6 });
+        // Effet visuel à l'emplacement du piège (approximatif sur l'écran)
+        createParticleEffect({ x: window.innerWidth / 2, y: window.innerHeight - 150, color: '#00ff88', count: 20 });
         setSelectedTrapLocation(null);
         setShowTraps(false);
         const cooldowns: Record<string, number> = {
@@ -392,7 +409,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         setTrapCooldowns((prev) => ({ ...prev, [trapType]: cooldowns[trapType] }));
       }
     },
-    [selectedTrapLocation, placeTrap, setTrapCooldowns]
+    [selectedTrapLocation, placeTrap, setTrapCooldowns, feedback]
   );
 
   useEffect(() => {
@@ -712,6 +729,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
               className="w-full shadow-lg"
               onClick={() => {
                 playType("scan");
+                feedback.trigger('notification');
                 addNotification("info", "Scan lancé", "Recherche de la proie...");
               }}
             >
