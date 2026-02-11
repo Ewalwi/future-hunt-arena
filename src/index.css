@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Share+Tech+Mono&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Share+Tech+Mono&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -44,16 +44,27 @@
     --neon-red: 0 100% 55%;
     --neon-yellow: 45 100% 50%;
 
-    --glow-cyan: 0 0 20px hsl(180 100% 50% / 0.5), 0 0 40px hsl(180 100% 50% / 0.3);
-    --glow-magenta: 0 0 20px hsl(300 100% 60% / 0.5), 0 0 40px hsl(300 100% 60% / 0.3);
-    --glow-blue: 0 0 20px hsl(220 100% 60% / 0.5), 0 0 40px hsl(220 100% 60% / 0.3);
+    --glow-cyan:
+      0 0 20px hsl(180 100% 50% / 0.5), 0 0 40px hsl(180 100% 50% / 0.3);
+    --glow-magenta:
+      0 0 20px hsl(300 100% 60% / 0.5), 0 0 40px hsl(300 100% 60% / 0.3);
+    --glow-blue:
+      0 0 20px hsl(220 100% 60% / 0.5), 0 0 40px hsl(220 100% 60% / 0.3);
 
-    --gradient-cyber: linear-gradient(135deg, hsl(180 100% 50% / 0.2), hsl(300 100% 60% / 0.2));
-    --gradient-neon: linear-gradient(90deg, hsl(180 100% 50%), hsl(300 100% 60%));
+    --gradient-cyber: linear-gradient(
+      135deg,
+      hsl(180 100% 50% / 0.2),
+      hsl(300 100% 60% / 0.2)
+    );
+    --gradient-neon: linear-gradient(
+      90deg,
+      hsl(180 100% 50%),
+      hsl(300 100% 60%)
+    );
     --gradient-dark: linear-gradient(180deg, hsl(222 47% 8%), hsl(222 47% 3%));
 
-    --font-display: 'Orbitron', sans-serif;
-    --font-mono: 'Share Tech Mono', monospace;
+    --font-display: "Orbitron", sans-serif;
+    --font-mono: "Share Tech Mono", monospace;
 
     --sidebar-background: 222 47% 8%;
     --sidebar-foreground: 180 100% 90%;
@@ -83,7 +94,12 @@
     min-height: 100vh;
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     font-family: var(--font-display);
   }
 }
@@ -98,15 +114,19 @@
   }
 
   .neon-border {
-    box-shadow: var(--glow-cyan), inset 0 0 20px hsl(180 100% 50% / 0.1);
+    box-shadow:
+      var(--glow-cyan),
+      inset 0 0 20px hsl(180 100% 50% / 0.1);
   }
 
   .neon-border-magenta {
-    box-shadow: var(--glow-magenta), inset 0 0 20px hsl(300 100% 60% / 0.1);
+    box-shadow:
+      var(--glow-magenta),
+      inset 0 0 20px hsl(300 100% 60% / 0.1);
   }
 
   .cyber-grid {
-    background-image: 
+    background-image:
       linear-gradient(hsl(180 100% 50% / 0.03) 1px, transparent 1px),
       linear-gradient(90deg, hsl(180 100% 50% / 0.03) 1px, transparent 1px);
     background-size: 50px 50px;
@@ -118,7 +138,7 @@
   }
 
   .scanline::after {
-    content: '';
+    content: "";
     position: absolute;
     top: 0;
     left: 0;
@@ -139,7 +159,9 @@
   }
 
   @keyframes glitch {
-    0%, 90%, 100% {
+    0%,
+    90%,
+    100% {
       transform: translate(0);
     }
     92% {
@@ -161,11 +183,14 @@
   }
 
   @keyframes pulse-glow {
-    0%, 100% {
+    0%,
+    100% {
       box-shadow: var(--glow-cyan);
     }
     50% {
-      box-shadow: 0 0 30px hsl(180 100% 50% / 0.8), 0 0 60px hsl(180 100% 50% / 0.5);
+      box-shadow:
+        0 0 30px hsl(180 100% 50% / 0.8),
+        0 0 60px hsl(180 100% 50% / 0.5);
     }
   }
 
@@ -187,7 +212,8 @@
   }
 
   @keyframes float {
-    0%, 100% {
+    0%,
+    100% {
       transform: translateY(0);
     }
     50% {
@@ -199,14 +225,18 @@
     overflow: hidden;
     border-right: 2px solid hsl(var(--primary));
     white-space: nowrap;
-    animation: typing 3s steps(30) infinite, blink 0.5s step-end infinite alternate;
+    animation:
+      typing 3s steps(30) infinite,
+      blink 0.5s step-end infinite alternate;
   }
 
   @keyframes typing {
-    0%, 100% {
+    0%,
+    100% {
       width: 0;
     }
-    50%, 90% {
+    50%,
+    90% {
       width: 100%;
     }
   }
@@ -249,6 +279,141 @@
     background-clip: text;
   }
 
+  /* Ripple Effect */
+  .ripple {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .ripple::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: hsl(180 100% 100% / 0.6);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .ripple:active::after {
+    animation: ripple-animation 0.6s ease-out;
+  }
+
+  @keyframes ripple-animation {
+    0% {
+      width: 0;
+      height: 0;
+      opacity: 1;
+    }
+    100% {
+      width: 200px;
+      height: 200px;
+      opacity: 0;
+    }
+  }
+
+  @media (min-width: 600px) {
+    @keyframes ripple-animation {
+      0% {
+        width: 0;
+        height: 0;
+        opacity: 1;
+      }
+      100% {
+        width: 300px;
+        height: 300px;
+        opacity: 0;
+      }
+    }
+  }
+
+  /* Enhanced Glow */
+  .glow-neon {
+    box-shadow:
+      0 0 10px hsl(180 100% 50% / 0.3),
+      0 0 20px hsl(180 100% 50% / 0.1);
+    transition: box-shadow 0.3s ease;
+  }
+
+  .glow-neon:hover {
+    box-shadow:
+      0 0 20px hsl(180 100% 50% / 0.6),
+      0 0 40px hsl(180 100% 50% / 0.3);
+  }
+
+  .glow-neon-magenta {
+    box-shadow:
+      0 0 10px hsl(300 100% 60% / 0.3),
+      0 0 20px hsl(300 100% 60% / 0.1);
+    transition: box-shadow 0.3s ease;
+  }
+
+  .glow-neon-magenta:hover {
+    box-shadow:
+      0 0 20px hsl(300 100% 60% / 0.6),
+      0 0 40px hsl(300 100% 60% / 0.3);
+  }
+
+  /* Button Glow */
+  .btn-glow {
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s ease;
+  }
+
+  .btn-glow::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(180 100% 100% / 0.3),
+      transparent
+    );
+    transition: left 0.5s;
+  }
+
+  .btn-glow:hover::before {
+    left: 100%;
+  }
+
+  /* Scale on interaction */
+  .scale-interact {
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .scale-interact:hover {
+    transform: scale(1.05);
+  }
+
+  .scale-interact:active {
+    transform: scale(0.98);
+  }
+
+  /* Pulse Animation */
+  .pulse-infinite {
+    animation: pulse-infinite 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  @keyframes pulse-infinite {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.8;
+    }
+  }
+
   /* Hide scrollbar for Chrome, Safari and Opera */
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
@@ -268,37 +433,58 @@
     background-image: none;
     background: rgba(0, 212, 255, 0.02);
   }
-  
+
   /* Reduce glow effects */
   .neon-text {
     text-shadow: 0 0 10px hsl(180 100% 50% / 0.5);
   }
-  
+
   .neon-text-magenta {
     text-shadow: 0 0 10px hsl(300 100% 60% / 0.5);
   }
-  
+
+  /* Optimize hover effects on mobile */
+  .glow-neon,
+  .glow-neon-magenta {
+    box-shadow: none;
+  }
+
+  .glow-neon:hover,
+  .glow-neon-magenta:hover {
+    box-shadow: none;
+  }
+
   /* Disable expensive blur on mobile */
   .blur-2xl,
   .blur-3xl {
     filter: none !important;
   }
-  
+
   /* Simplify animations */
   @keyframes glitch {
-    0%, 100% {
+    0%,
+    100% {
       transform: translate(0);
     }
   }
-  
+
   .pulse-glow {
     animation: none;
     box-shadow: 0 0 10px hsl(180 100% 50% / 0.5);
   }
-  
+
   /* Reduce scanline effect */
   .scanline::after {
     background: none;
+  }
+
+  /* Scale down button interactions */
+  .scale-interact:hover {
+    transform: scale(1.02);
+  }
+
+  .scale-interact:active {
+    transform: scale(0.98);
   }
 }
 

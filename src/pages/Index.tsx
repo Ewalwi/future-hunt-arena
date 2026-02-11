@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import VictoryScreen from "@/components/VictoryScreen";
 import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import { useClickSound } from "@/hooks/useClickSound";
+import { useGameStats } from "@/hooks/useGameStats";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -29,7 +30,57 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 const RANDOM_PLAYER_NAMES = [
-  "ShadowX", "NightVex", "PhantomRift", "VoidCipher", "DarkNova", "SilentHex", "ObscuraX", "FrostShade", "EclipseRaze", "CrypticFlux", "GhostVector", "RavenByte", "NebulaFang", "GrimPulse", "NoirSpecter", "BlackOrbit", "EchoDrift", "LunarGlitch", "ZenithPhantom", "AbyssCore", "SilentOnyx", "RiftWalker", "ShadowVire", "DarkLoom", "HexNova", "NightCipher", "SpectralX", "VoidReign", "StormShade", "CryptX", "ObsidianDrift", "MysticRift", "PhantomByte", "NullFrost", "RavenHex", "LunarVoid", "BlackSignal", "ArcaneFlux", "DarkSpectra", "GhostReaver", "EclipseHex", "ShadowPulse", "SilentRaven", "FrostPhantom", "VoidXen", "NebulaShade", "GrimNova", "OnyxCipher", "NightReign", "SpecterFlux", "AbyssX"
+  "ShadowX",
+  "NightVex",
+  "PhantomRift",
+  "VoidCipher",
+  "DarkNova",
+  "SilentHex",
+  "ObscuraX",
+  "FrostShade",
+  "EclipseRaze",
+  "CrypticFlux",
+  "GhostVector",
+  "RavenByte",
+  "NebulaFang",
+  "GrimPulse",
+  "NoirSpecter",
+  "BlackOrbit",
+  "EchoDrift",
+  "LunarGlitch",
+  "ZenithPhantom",
+  "AbyssCore",
+  "SilentOnyx",
+  "RiftWalker",
+  "ShadowVire",
+  "DarkLoom",
+  "HexNova",
+  "NightCipher",
+  "SpectralX",
+  "VoidReign",
+  "StormShade",
+  "CryptX",
+  "ObsidianDrift",
+  "MysticRift",
+  "PhantomByte",
+  "NullFrost",
+  "RavenHex",
+  "LunarVoid",
+  "BlackSignal",
+  "ArcaneFlux",
+  "DarkSpectra",
+  "GhostReaver",
+  "EclipseHex",
+  "ShadowPulse",
+  "SilentRaven",
+  "FrostPhantom",
+  "VoidXen",
+  "NebulaShade",
+  "GrimNova",
+  "OnyxCipher",
+  "NightReign",
+  "SpecterFlux",
+  "AbyssX",
 ];
 
 const generateRandomPlayerName = () => {
@@ -91,9 +142,11 @@ const Index = () => {
   } = multiplayer;
 
   const { playType } = useClickSound();
+  const gameStats = useGameStats();
 
   const handleCreateGame = async () => {
-    const nameToUse = playerName.trim() === "" ? generateRandomPlayerName() : playerName.trim();
+    const nameToUse =
+      playerName.trim() === "" ? generateRandomPlayerName() : playerName.trim();
     const code = await createGame(nameToUse);
     if (code) {
       setGameState("lobby");
@@ -107,7 +160,8 @@ const Index = () => {
   };
 
   const handleJoinGame = async () => {
-    const nameToUse = playerName.trim() === "" ? generateRandomPlayerName() : playerName.trim();
+    const nameToUse =
+      playerName.trim() === "" ? generateRandomPlayerName() : playerName.trim();
     if (!joinCode.trim()) {
       toast.error("Entrez le code de la partie");
       return;
@@ -159,6 +213,12 @@ const Index = () => {
   const handleLeaveGame = async () => {
     await leaveGame();
     setGameState("menu");
+  };
+
+  const handleReplay = async () => {
+    // Reset game stats and restart the game
+    gameStats.resetStats();
+    setGameState("calibrating");
   };
 
   const handleSaveSettings = () => {
@@ -265,19 +325,19 @@ const Index = () => {
               initial={{ y: -50, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ duration: 0.8, ease: "easeOut" }}
-              className="text-center mb-12"
+              className="text-center mb-8 sm:mb-12"
             >
               <motion.img
-                className="inline-flex items-center justify-center w-56 h-56 mb-4"
+                className="inline-flex items-center justify-center w-32 sm:w-40 md:w-56 h-32 sm:h-40 md:h-56 mb-4"
                 animate={{ rotate: [0, 5, -5, 0] }}
                 transition={{ duration: 4, repeat: Infinity }}
                 src="/logo.png"
               ></motion.img>
 
-              <h1 className="font-display text-5xl md:text-7xl tracking-wider mb-2">
+              <h1 className="font-display text-3xl sm:text-4xl md:text-5xl lg:text-7xl tracking-wider mb-2">
                 <span className="text-gradient-neon">MANHUNT</span>
               </h1>
-              <div className="font-mono text-lg text-muted-foreground tracking-[0.3em] glitch">
+              <div className="font-mono text-xs sm:text-sm md:text-lg text-muted-foreground tracking-[0.3em] glitch">
                 URBAN PURSUIT SYSTEM
               </div>
             </motion.div>
@@ -287,7 +347,7 @@ const Index = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.5 }}
-              className="text-center text-muted-foreground max-w-md mb-12 font-mono"
+              className="text-center text-muted-foreground max-w-md mb-8 sm:mb-12 font-mono text-xs sm:text-sm"
             >
               Traquez. Chassez. Survivez.
               <br />
@@ -301,28 +361,28 @@ const Index = () => {
               initial={{ y: 50, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.3, duration: 0.6 }}
-              className="space-y-4 w-full max-w-sm"
+              className="space-y-2 sm:space-y-4 w-full max-w-sm"
             >
               <Button
                 variant="neon"
-                size="xl"
-                className="w-full group"
+                size="lg"
+                className="w-full group ripple btn-glow scale-interact text-sm sm:text-base"
                 onClick={() => setGameState("create")}
               >
-                <Plus className="w-5 h-5 mr-2" />
+                <Plus className="w-4 h-4 sm:w-5 sm:h-5 mr-2 group-hover:rotate-180 transition-transform duration-300" />
                 CREER UNE PARTIE
-                <ChevronRight className="w-5 h-5 ml-auto group-hover:translate-x-1 transition-transform" />
+                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 ml-auto group-hover:translate-x-1 transition-transform" />
               </Button>
 
               <Button
                 variant="cyber"
-                size="xl"
-                className="w-full group"
+                size="lg"
+                className="w-full group ripple btn-glow scale-interact text-sm sm:text-base"
                 onClick={() => setGameState("join")}
               >
-                <LogIn className="w-5 h-5 mr-2" />
+                <LogIn className="w-4 h-4 sm:w-5 sm:h-5 mr-2 group-hover:rotate-12 transition-transform duration-300" />
                 REJOINDRE
-                <ChevronRight className="w-5 h-5 ml-auto group-hover:translate-x-1 transition-transform" />
+                <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5 ml-auto group-hover:translate-x-1 transition-transform" />
               </Button>
             </motion.div>
 
@@ -331,33 +391,62 @@ const Index = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.8 }}
-              className="mt-16 flex items-start justify-center w-full gap-10 sm:gap-6 text-center"
+              className="mt-12 sm:mt-16 flex items-start justify-center w-full gap-3 sm:gap-6 text-center flex-wrap"
             >
               {[
-                { icon: Users, label: "MULTIJOUEUR", desc: "2-8 joueurs" },
+                {
+                  icon: Users,
+                  label: "MULTIJOUEUR",
+                  desc: "2-8 joueurs",
+                  fullDesc:
+                    "Jouez avec vos amis en temps réel. Jusqu'à 8 joueurs simultanés.",
+                },
                 {
                   icon: MapPin,
                   label: "GPS TEMPS RÉEL",
                   desc: "Tracking précis",
+                  fullDesc:
+                    "Votre position est mise à jour en continu. Traquez et soyez traqué.",
                 },
-                { icon: Zap, label: "PIÈGES", desc: "Trolls & capacités" },
+                {
+                  icon: Zap,
+                  label: "PIÈGES TACTIQUES",
+                  desc: "Roublardise & stratégie",
+                  fullDesc:
+                    "5 pièges uniques pour contrôler le champ de bataille. Utilisez-les à bon escient.",
+                },
               ].map((feature, index) => (
                 <motion.div
                   key={feature.label}
                   initial={{ y: 20, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   transition={{ delay: 0.9 + index * 0.1 }}
-                  className="group"
+                  className="group hidden sm:block min-w-fit"
                 >
-                  <div className="inline-flex items-center justify-center w-12 h-12 rounded-lg bg-muted/50 border border-primary/30 mb-2 group-hover:border-primary transition-colors">
-                    <feature.icon className="w-5 h-5 text-primary" />
-                  </div>
-                  <div className="font-display text-xs text-foreground tracking-wide">
+                  <motion.div
+                    whileHover={{ scale: 1.08, rotateZ: 2 }}
+                    whileTap={{ scale: 0.95 }}
+                    className="relative inline-block"
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-r from-primary/0 via-primary/20 to-primary/0 rounded-lg blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="relative inline-flex items-center justify-center w-12 h-12 sm:w-16 sm:h-16 rounded-lg bg-gradient-to-br from-card/50 to-card/30 border border-primary/30 mb-2 sm:mb-4 group-hover:border-primary/80 transition-all duration-300 glow-neon scale-interact">
+                      <feature.icon className="w-5 h-5 sm:w-7 sm:h-7 text-primary group-hover:text-cyan-300 transition-colors duration-300" />
+                    </div>
+                  </motion.div>
+                  <div className="font-display text-xs sm:text-sm font-bold text-foreground tracking-wide mb-2">
                     {feature.label}
                   </div>
-                  <div className="text-xs text-muted-foreground font-mono">
+                  <div className="text-xs text-muted-foreground font-mono mb-1">
                     {feature.desc}
                   </div>
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    whileHover={{ height: "auto", opacity: 1 }}
+                    transition={{ duration: 0.2 }}
+                    className="text-xs text-primary/80 overflow-hidden"
+                  >
+                    {feature.fullDesc}
+                  </motion.div>
                 </motion.div>
               ))}
             </motion.div>
@@ -548,11 +637,21 @@ const Index = () => {
               <VictoryScreen
                 winnerName={winner.player_name}
                 onBackToMenu={handleLeaveGame}
+                onReplay={handleReplay}
+                stats={gameStats.stats}
+                playerRole={
+                  currentPlayer?.role as "hunter" | "prey" | undefined
+                }
               />
             ) : (
               <DefeatScreen
                 winnerName={winner.player_name}
                 onBackToMenu={handleLeaveGame}
+                onReplay={handleReplay}
+                stats={gameStats.stats}
+                playerRole={
+                  currentPlayer?.role as "hunter" | "prey" | undefined
+                }
               />
             )}
           </motion.div>

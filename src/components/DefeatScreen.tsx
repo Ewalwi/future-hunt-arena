@@ -1,52 +1,182 @@
-import { motion } from "framer-motion";
-import { Skull } from "lucide-react";
-import { Button } from "./ui/button";
 import { useFeedback } from "@/hooks/useFeedback";
+import type { GameStats } from "@/hooks/useGameStats";
+import { motion } from "framer-motion";
+import { AlertCircle, Clock, MapPin, Skull, Zap } from "lucide-react";
 import { useEffect } from "react";
+import { Button } from "./ui/button";
 
 interface DefeatScreenProps {
   winnerName: string;
   onBackToMenu: () => void;
+  onReplay?: () => void;
+  stats?: GameStats;
+  playerRole?: "hunter" | "prey";
 }
 
-const DefeatScreen = ({ winnerName, onBackToMenu }: DefeatScreenProps) => {
+const DefeatScreen = ({
+  winnerName,
+  onBackToMenu,
+  onReplay,
+  stats,
+  playerRole,
+}: DefeatScreenProps) => {
   const feedback = useFeedback();
 
   useEffect(() => {
     // Déclencher le feedback de défaite
-    feedback.trigger('defeat', { volume: 0.6 });
+    feedback.trigger("defeat", { volume: 0.6 });
   }, [feedback]);
 
+  const formatDistance = (meters: number) => {
+    if (meters > 1000) {
+      return `${(meters / 1000).toFixed(2)} km`;
+    }
+    return `${Math.round(meters)} m`;
+  };
+
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}m ${secs.toString().padStart(2, "0")}s`;
+  };
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/90 backdrop-blur-sm p-6"
-    >
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/90 backdrop-blur-sm p-4 sm:p-6 overflow-y-auto">
+      {/* Skull with glow */}
       <motion.div
-        initial={{ y: -100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.2, type: "spring", stiffness: 100 }}
-        className="text-center"
+        initial={{ scale: 0, rotate: 180 }}
+        animate={{ scale: 1, rotate: 0 }}
+        transition={{ delay: 0.2, type: "spring", stiffness: 100, damping: 15 }}
+        className="relative"
       >
-        <Skull className="w-24 h-24 text-red-500 mx-auto" />
-        <h1 className="font-display text-7xl text-destructive mt-4">
+        <div className="absolute inset-0 bg-red-500/30 blur-2xl rounded-full hidden sm:block" />
+        <Skull className="w-16 h-16 sm:w-24 sm:h-24 text-red-500 relative z-10 drop-shadow-lg" />
+      </motion.div>
+
+      {/* Title */}
+      <motion.div
+        initial={{ y: -50, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ delay: 0.4 }}
+        className="text-center mt-4 sm:mt-6"
+      >
+        <h1 className="font-display text-4xl sm:text-5xl md:text-7xl text-destructive">
           DÉFAITE
         </h1>
-        <p className="font-mono text-xl text-muted-foreground mt-2">
-          Le vainqueur est <span className="text-primary">{winnerName}</span>.
+        <p className="font-mono text-xs sm:text-sm md:text-lg text-muted-foreground mt-2">
+          Le vainqueur est{" "}
+          <span className="text-primary neon-text">{winnerName}</span>
         </p>
-        <p className="text-sm text-muted-foreground">
-          Vous aurez plus de chance la prochaine fois !
+        <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+          Analysez votre performance et préparez votre revanche.
         </p>
       </motion.div>
 
+      {/* Stats Grid */}
+      {stats && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.6 }}
+          className="mt-6 sm:mt-8 grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 w-full max-w-2xl"
+        >
+          {/* Duration */}
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            className="bg-card/50 border border-primary/30 rounded p-2 sm:p-4 glow-neon group hover:border-primary/80 transition-all"
+          >
+            <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-primary mb-1 group-hover:text-cyan-300 transition-colors" />
+            <div className="font-mono text-xs text-muted-foreground mb-1">
+              DURÉE
+            </div>
+            <div className="font-display text-sm sm:text-lg text-foreground">
+              {formatTime(stats.duration)}
+            </div>
+          </motion.div>
+
+          {/* Distance */}
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            className="bg-card/50 border border-primary/30 rounded p-2 sm:p-4 glow-neon group hover:border-primary/80 transition-all"
+          >
+            <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-primary mb-1 group-hover:text-cyan-300 transition-colors" />
+            <div className="font-mono text-xs text-muted-foreground mb-1">
+              DISTANCE
+            </div>
+            <div className="font-display text-sm sm:text-lg text-foreground">
+              {formatDistance(stats.distanceTraveled)}
+            </div>
+          </motion.div>
+
+          {/* Traps / Performance */}
+          {playerRole === "prey" && (
+            <motion.div
+              whileHover={{ scale: 1.02 }}
+              className="bg-card/50 border border-emerald-400/30 rounded p-2 sm:p-4 glow-neon group hover:border-emerald-400/80 transition-all"
+            >
+              <Zap className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400 mb-1 group-hover:text-emerald-300 transition-colors" />
+              <div className="font-mono text-xs text-muted-foreground mb-1">
+                PIÈGES
+              </div>
+              <div className="font-display text-sm sm:text-lg text-foreground">
+                {stats.trapsUsed}
+              </div>
+            </motion.div>
+          )}
+
+          {playerRole === "hunter" && (
+            <motion.div
+              whileHover={{ scale: 1.02 }}
+              className="bg-card/50 border border-accent/30 rounded p-2 sm:p-4 glow-neon group hover:border-accent/80 transition-all"
+            >
+              <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5 text-accent mb-1 group-hover:text-red-300 transition-colors" />
+              <div className="font-mono text-xs text-muted-foreground mb-1">
+                TENTATIVES
+              </div>
+              <div className="font-display text-sm sm:text-lg text-foreground">
+                {stats.capturesAttempted}
+              </div>
+            </motion.div>
+          )}
+
+          {/* Improvements tip */}
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            className="bg-card/50 border border-yellow-400/30 rounded-lg p-4 glow-neon hover:border-yellow-400/80 transition-all"
+          >
+            <AlertCircle className="w-5 h-5 text-yellow-400 mb-2" />
+            <div className="font-mono text-sm text-muted-foreground mb-1">
+              DÉFI
+            </div>
+            <div className="font-display text-lg text-foreground text-center">
+              +1 XP
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+
+      {/* Buttons */}
       <motion.div
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.5 }}
-        className="mt-12"
+        transition={{ delay: 0.8 }}
+        className="mt-8 sm:mt-12 flex flex-col sm:flex-row gap-2 sm:gap-4 w-full sm:w-auto px-4 sm:px-0"
       >
-        <Button variant="cyber" size="xl" onClick={onBackToMenu}>
+        <Button
+          variant="cyber"
+          size="lg"
+          onClick={onBackToMenu}
+          className="ripple btn-glow scale-interact text-sm sm:text-base w-full sm:w-auto"
+        >
           RETOUR AU MENU
+        </Button>
+        <Button
+          variant="neon"
+          size="lg"
+          onClick={onReplay}
+          className="ripple btn-glow scale-interact text-sm sm:text-base w-full sm:w-auto"
+        >
+          🔄 RÉESSAYER
         </Button>
       </motion.div>
     </div>
