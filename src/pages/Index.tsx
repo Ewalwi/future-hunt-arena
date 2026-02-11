@@ -1,18 +1,18 @@
-﻿import DefeatScreen from "@/components/DefeatScreen";
+﻿import BackgroundMusic from "@/components/BackgroundMusic"; // Added import
+import CalibrationCountdown from "@/components/CalibrationCountdown";
+import DefeatScreen from "@/components/DefeatScreen";
 import GameLobby from "@/components/GameLobby";
 import GameSettingsDialog, {
   GameSettings,
 } from "@/components/GameSettingsDialog";
 import LiveGame from "@/components/LiveGame";
-import VictoryScreen from "@/components/VictoryScreen";
-import CalibrationCountdown from "@/components/CalibrationCountdown";
-import BackgroundMusic from "@/components/BackgroundMusic"; // Added import
-import GameTutorial from "@/components/tutorial/GameTutorial";
 import NetworkIndicator from "@/components/NetworkIndicator";
+import GameTutorial from "@/components/tutorial/GameTutorial";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useClickSound } from "@/hooks/useClickSound";
+import VictoryScreen from "@/components/VictoryScreen";
 import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
+import { useClickSound } from "@/hooks/useClickSound";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -28,16 +28,31 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
-type GameState = "menu" | "create" | "join" | "lobby" | "calibrating" | "playing";
+const RANDOM_PLAYER_NAMES = [
+  "ShadowX", "NightVex", "PhantomRift", "VoidCipher", "DarkNova", "SilentHex", "ObscuraX", "FrostShade", "EclipseRaze", "CrypticFlux", "GhostVector", "RavenByte", "NebulaFang", "GrimPulse", "NoirSpecter", "BlackOrbit", "EchoDrift", "LunarGlitch", "ZenithPhantom", "AbyssCore", "SilentOnyx", "RiftWalker", "ShadowVire", "DarkLoom", "HexNova", "NightCipher", "SpectralX", "VoidReign", "StormShade", "CryptX", "ObsidianDrift", "MysticRift", "PhantomByte", "NullFrost", "RavenHex", "LunarVoid", "BlackSignal", "ArcaneFlux", "DarkSpectra", "GhostReaver", "EclipseHex", "ShadowPulse", "SilentRaven", "FrostPhantom", "VoidXen", "NebulaShade", "GrimNova", "OnyxCipher", "NightReign", "SpecterFlux", "AbyssX"
+];
+
+const generateRandomPlayerName = () => {
+  const randomIndex = Math.floor(Math.random() * RANDOM_PLAYER_NAMES.length);
+  return RANDOM_PLAYER_NAMES[randomIndex].toUpperCase();
+};
+
+type GameState =
+  | "menu"
+  | "create"
+  | "join"
+  | "lobby"
+  | "calibrating"
+  | "playing";
 
 const Index = () => {
   const [gameState, setGameState] = useState<GameState>("menu");
   const [showTutorial, setShowTutorial] = useState(() => {
     // Afficher le tutoriel seulement si c'est la première fois
-    const hasSeenTutorial = localStorage.getItem('hasSeenTutorial');
+    const hasSeenTutorial = localStorage.getItem("hasSeenTutorial");
     return !hasSeenTutorial;
   });
-  const [playerName, setPlayerName] = useState("");
+  const [playerName, setPlayerName] = useState(generateRandomPlayerName());
   const [joinCode, setJoinCode] = useState("");
   const [copied, setCopied] = useState(false);
   const [audioSrc, setAudioSrc] = useState("/audio/futuristic-synthwave.mp3"); // New state for audio source
@@ -78,11 +93,8 @@ const Index = () => {
   const { playType } = useClickSound();
 
   const handleCreateGame = async () => {
-    if (!playerName.trim()) {
-      toast.error("Entrez votre nom de joueur");
-      return;
-    }
-    const code = await createGame(playerName.trim());
+    const nameToUse = playerName.trim() === "" ? generateRandomPlayerName() : playerName.trim();
+    const code = await createGame(nameToUse);
     if (code) {
       setGameState("lobby");
       toast.success(`Partie créée ! Code: ${code}`);
@@ -95,15 +107,12 @@ const Index = () => {
   };
 
   const handleJoinGame = async () => {
-    if (!playerName.trim()) {
-      toast.error("Entrez votre nom de joueur");
-      return;
-    }
+    const nameToUse = playerName.trim() === "" ? generateRandomPlayerName() : playerName.trim();
     if (!joinCode.trim()) {
       toast.error("Entrez le code de la partie");
       return;
     }
-    const success = await joinGame(joinCode.trim(), playerName.trim());
+    const success = await joinGame(joinCode.trim(), nameToUse);
     if (success) {
       setGameState("lobby");
       toast.success("Vous avez rejoint la partie !");
@@ -120,14 +129,17 @@ const Index = () => {
   // Sync gameState with game.status for non-host players
   useEffect(() => {
     if (!game) return;
-    
+
     // If we're in lobby locally but game started on server, transition to calibrating
     if (gameState === "lobby" && game.status === "playing") {
       setGameState("calibrating");
     }
-    
+
     // If game finished, handle it
-    if (game.status === "finished" && (gameState === "playing" || gameState === "calibrating")) {
+    if (
+      game.status === "finished" &&
+      (gameState === "playing" || gameState === "calibrating")
+    ) {
       // The victory/defeat screen will be shown by the existing logic
     }
   }, [game, game?.status, gameState]);
@@ -174,8 +186,6 @@ const Index = () => {
     }
   };
 
-
-
   // Map players for lobby
   const lobbyPlayers = players.map((p) => ({
     id: p.id,
@@ -185,8 +195,8 @@ const Index = () => {
       p.status === "alive"
         ? ("online" as const)
         : p.status === "eliminated"
-        ? ("eliminated" as const)
-        : ("winner" as const),
+          ? ("eliminated" as const)
+          : ("winner" as const),
   }));
 
   const winner = useMemo(() => {
@@ -195,12 +205,12 @@ const Index = () => {
   }, [game?.status, game?.winner_id, players]);
 
   const handleTutorialComplete = () => {
-    localStorage.setItem('hasSeenTutorial', 'true');
+    localStorage.setItem("hasSeenTutorial", "true");
     setShowTutorial(false);
   };
 
   const handleTutorialSkip = () => {
-    localStorage.setItem('hasSeenTutorial', 'true');
+    localStorage.setItem("hasSeenTutorial", "true");
     setShowTutorial(false);
   };
 
@@ -208,7 +218,6 @@ const Index = () => {
     <div className="min-h-screen relative overflow-hidden">
       {/* Network Indicator */}
       <NetworkIndicator position="top-right" showOnlyWhenPoor={false} />
-      
       {/* Tutorial */}
       {showTutorial && (
         <GameTutorial
@@ -216,11 +225,11 @@ const Index = () => {
           onSkip={handleTutorialSkip}
         />
       )}
-      <BackgroundMusic src={audioSrc} /> {/* Added BackgroundMusic with dynamic src */}
+      <BackgroundMusic src={audioSrc} />{" "}
+      {/* Added BackgroundMusic with dynamic src */}
       {/* Background effects */}
       <div className="fixed inset-0 cyber-grid" />
       <div className="fixed inset-0 bg-gradient-to-b from-background via-background/95 to-background" />
-
       {/* Animated background elements */}
       <div className="fixed inset-0 pointer-events-none">
         <motion.div
@@ -242,7 +251,6 @@ const Index = () => {
           transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
         />
       </div>
-
       <AnimatePresence mode="wait">
         {gameState === "menu" && (
           <motion.div
@@ -250,7 +258,7 @@ const Index = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="relative z-10 min-h-screen flex flex-col items-center justify-center p-6"
+            className="relative z-10 min-h-screen flex flex-col items-center justify-center p-6 pb-32"
           >
             {/* Logo */}
             <motion.div
@@ -323,7 +331,7 @@ const Index = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 0.8 }}
-              className="mt-16 flex items-center justify-center gap-10 sm:gap-6 text-center"
+              className="mt-16 flex items-start justify-center w-full gap-10 sm:gap-6 text-center"
             >
               {[
                 { icon: Users, label: "MULTIJOUEUR", desc: "2-8 joueurs" },
@@ -352,25 +360,6 @@ const Index = () => {
                   </div>
                 </motion.div>
               ))}
-            </motion.div>
-
-            {/* Version */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 1.2 }}
-              className="absolute bottom-6 left-1/2 -translate-x-1/2 font-mono text-xs text-muted-foreground text-center"
-            >
-              Créé par Ewalwi
-              <br />
-              v1.0.1 // MULTIJOUEUR ACTIVE
-              <br />
-              <button
-                onClick={() => setShowTutorial(true)}
-                className="text-primary hover:underline mt-2"
-              >
-                🎯 Revoir le tutoriel
-              </button>
             </motion.div>
           </motion.div>
         )}
@@ -447,8 +436,8 @@ const Index = () => {
                   {loading
                     ? "CHARGEMENT..."
                     : gameState === "create"
-                    ? "CRÉER LA PARTIE"
-                    : "REJOINDRE"}
+                      ? "CRÉER LA PARTIE"
+                      : "REJOINDRE"}
                 </Button>
               </div>
             </div>
@@ -522,8 +511,6 @@ const Index = () => {
           </motion.div>
         )}
 
-
-
         {game?.status === "playing" && gameState === "calibrating" && (
           <motion.div
             key="calibrating"
@@ -531,8 +518,8 @@ const Index = () => {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            <CalibrationCountdown 
-              duration={20} 
+            <CalibrationCountdown
+              duration={20}
               onComplete={handleCalibrationComplete}
             />
           </motion.div>
@@ -576,4 +563,3 @@ const Index = () => {
 };
 
 export default Index;
-
