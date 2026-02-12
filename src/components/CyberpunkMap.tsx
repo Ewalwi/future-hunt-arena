@@ -2,8 +2,7 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import React from "react";
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 interface MapPlayer {
   id: string;
@@ -34,7 +33,7 @@ interface CyberpunkMapProps {
 // Custom cyberpunk styled icons
 const createCustomIcon = (
   role: "hunter" | "prey" | "waiting",
-  isCurrentPlayer: boolean
+  isCurrentPlayer: boolean,
 ) => {
   const colors = {
     hunter: { primary: "#ff3366", glow: "rgba(255,51,102,0.5)" },
@@ -120,7 +119,8 @@ const CyberpunkMap = ({
   const trapMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const [isReady, setIsReady] = useState(false);
   const [deviceOrientation, setDeviceOrientation] = useState<number>(0);
-  const [mapContainerStyle, setMapContainerStyle] = useState<React.CSSProperties>({});
+  const [mapContainerStyle, setMapContainerStyle] =
+    useState<React.CSSProperties>({});
   const lastZoomRef = useRef<number>(15);
   const userInteractingRef = useRef<boolean>(false);
 
@@ -151,7 +151,7 @@ const CyberpunkMap = ({
         attribution: '&copy; <a href="https://carto.com/">CARTO</a>',
         subdomains: "abcd",
         maxZoom: 19,
-      }
+      },
     ).addTo(map);
 
     L.control.zoom({ position: "topright" }).addTo(map);
@@ -205,26 +205,30 @@ const CyberpunkMap = ({
     };
 
     const requestOrientationPermission = async () => {
-      if (typeof DeviceOrientationEvent !== 'undefined' && 
-          typeof (DeviceOrientationEvent as any).requestPermission === 'function') {
+      if (
+        typeof DeviceOrientationEvent !== "undefined" &&
+        typeof (DeviceOrientationEvent as any).requestPermission === "function"
+      ) {
         try {
-          const permission = await (DeviceOrientationEvent as any).requestPermission();
-          if (permission === 'granted') {
-            window.addEventListener('deviceorientation', handleOrientation);
+          const permission = await (
+            DeviceOrientationEvent as any
+          ).requestPermission();
+          if (permission === "granted") {
+            window.addEventListener("deviceorientation", handleOrientation);
           }
         } catch (error) {
-          console.log('Orientation permission denied');
+          console.log("Orientation permission denied");
         }
       } else {
         // Pour les navigateurs qui ne nécessitent pas de permission
-        window.addEventListener('deviceorientation', handleOrientation);
+        window.addEventListener("deviceorientation", handleOrientation);
       }
     };
 
     requestOrientationPermission();
 
     return () => {
-      window.removeEventListener('deviceorientation', handleOrientation);
+      window.removeEventListener("deviceorientation", handleOrientation);
     };
   }, [isReady]);
 
@@ -236,19 +240,19 @@ const CyberpunkMap = ({
       setMapContainerStyle({
         width: `${diagonal}px`,
         height: `${diagonal}px`,
-        position: 'absolute',
-        top: '50%',
-        left: '50%',
+        position: "absolute",
+        top: "50%",
+        left: "50%",
         transform: `translate(-50%, -50%) rotate(${-deviceOrientation}deg)`,
-        transition: 'transform 0.3s ease-out',
+        transition: "transform 0.3s ease-out",
       });
     };
 
     updateMapContainerSize();
-    window.addEventListener('resize', updateMapContainerSize);
+    window.addEventListener("resize", updateMapContainerSize);
 
     return () => {
-      window.removeEventListener('resize', updateMapContainerSize);
+      window.removeEventListener("resize", updateMapContainerSize);
     };
   }, [deviceOrientation]);
 
@@ -256,16 +260,20 @@ const CyberpunkMap = ({
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !isReady || !currentPosition) return;
-    
+
     try {
       map.invalidateSize(false);
-      
+
       // Ne pas changer le zoom si l'utilisateur est en train d'interagir avec la map
       if (!userInteractingRef.current) {
         const currentZoom = lastZoomRef.current || map.getZoom();
-        map.setView([currentPosition.latitude, currentPosition.longitude], currentZoom, {
-          animate: true,
-        });
+        map.setView(
+          [currentPosition.latitude, currentPosition.longitude],
+          currentZoom,
+          {
+            animate: true,
+          },
+        );
       } else {
         // Juste recentrer sans changer le zoom
         map.panTo([currentPosition.latitude, currentPosition.longitude], {
@@ -275,7 +283,7 @@ const CyberpunkMap = ({
     } catch (e) {
       console.warn(
         "CyberpunkMap: setView failed (map may not be ready yet)",
-        e
+        e,
       );
     }
   }, [currentPosition?.latitude, currentPosition?.longitude, isReady]);
@@ -291,13 +299,36 @@ const CyberpunkMap = ({
       if (player.latitude === null || player.longitude === null) return;
 
       if (!showAllPlayers && currentPlayerRole) {
-        if (currentPlayerRole === "prey" && !player.isCurrentPlayer) return;
+        // By default, hide other players for non-admin map view.
+        // Exception: when current player is a PREY, show HUNTER markers
+        // only if they are within 100 meters.
+        if (currentPlayerRole === "prey" && !player.isCurrentPlayer) {
+          if (player.role === "hunter" && currentPosition) {
+            // simple haversine distance (meters)
+            const toRad = (v: number) => (v * Math.PI) / 180;
+            const R = 6371000; // earth radius in meters
+            const dLat = toRad(player.latitude - currentPosition.latitude);
+            const dLon = toRad(player.longitude - currentPosition.longitude);
+            const a =
+              Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+              Math.cos(toRad(currentPosition.latitude)) *
+                Math.cos(toRad(player.latitude)) *
+                Math.sin(dLon / 2) *
+                Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            const distance = R * c;
+            if (distance > 100) return; // hide hunters farther than 100m
+          } else {
+            // hide all other non-current players (including other preys)
+            return;
+          }
+        }
         if (
           currentPlayerRole === "hunter" &&
           player.role === "prey" &&
           !player.isCurrentPlayer
         ) {
-          // Future: Add distance-based visibility here
+          // hunters should see prey markers as currently implemented
         }
       }
 
@@ -328,19 +359,19 @@ const CyberpunkMap = ({
                 player.role === "hunter"
                   ? "#ff3366"
                   : player.role === "prey"
-                  ? "#00ff88"
-                  : "#00d4ff"
+                    ? "#00ff88"
+                    : "#00d4ff"
               };">
                 ${
                   player.role === "hunter"
                     ? "🎯 CHASSEUR"
                     : player.role === "prey"
-                    ? "👁️ PROIE"
-                    : "⏳ EN ATTENTE"
+                      ? "👁️ PROIE"
+                      : "⏳ EN ATTENTE"
                 }
               </div>
             </div>
-          `
+          `,
           )
           .addTo(map);
 

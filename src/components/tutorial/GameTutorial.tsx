@@ -2,24 +2,23 @@
  * GameTutorial - Tutoriel interactif pour nouveaux joueurs
  */
 
-import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import {
-  ChevronRight,
-  ChevronLeft,
-  X,
-  MapPin,
-  Crosshair,
-  Shield,
-  Zap,
-  Users,
-  Clock,
-  Radio,
-  Eye,
-  Target,
-} from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Crosshair,
+  Eye,
+  MapPin,
+  Radio,
+  Shield,
+  Target,
+  Users,
+  X,
+  Zap,
+} from "lucide-react";
+import { useState } from "react";
 
 interface TutorialStep {
   id: string;
@@ -91,7 +90,7 @@ const tutorialSteps: TutorialStep[] = [
     tips: [
       "Déployez des pièges sur la carte pour vous protéger",
       "Chaque piège a un cooldown - utilisez-les sagement",
-      "Vous ne voyez le chasseur que s'il est à moins de 75m de vous",
+      "Vous ne voyez le chasseur que s'il est à moins de 100m de vous",
       "Restez mobile pour échapper au chasseur",
     ],
   },
@@ -292,8 +291,8 @@ const GameTutorial = ({ onComplete, onSkip }: GameTutorialProps) => {
                   <div className="flex items-center gap-2 p-3 bg-secondary/10 border border-secondary/30 rounded-lg">
                     <Eye className="w-4 h-4 text-secondary" />
                     <span className="text-xs font-mono text-secondary">
-                      Regardez la zone {highlightText[step.highlight]} pendant le
-                      jeu
+                      Regardez la zone {highlightText[step.highlight]} pendant
+                      le jeu
                     </span>
                   </div>
                 )}
@@ -305,10 +304,7 @@ const GameTutorial = ({ onComplete, onSkip }: GameTutorialProps) => {
                   variant="ghost"
                   onClick={handlePrevious}
                   disabled={isFirstStep}
-                  className={cn(
-                    "gap-2",
-                    isFirstStep && "invisible"
-                  )}
+                  className={cn("gap-2", isFirstStep && "invisible")}
                 >
                   <ChevronLeft className="w-4 h-4" />
                   Précédent
@@ -323,7 +319,7 @@ const GameTutorial = ({ onComplete, onSkip }: GameTutorialProps) => {
                         "w-2 h-2 rounded-full transition-all",
                         index === currentStep
                           ? "w-8 bg-primary"
-                          : "bg-muted hover:bg-muted-foreground/50"
+                          : "bg-muted hover:bg-muted-foreground/50",
                       )}
                       aria-label={`Aller à l'étape ${index + 1}`}
                     />
