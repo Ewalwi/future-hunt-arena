@@ -93,7 +93,7 @@ const GameLobby = ({
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="flex flex-col items-center justify-center min-h-[400px] text-center p-4"
+        className="flex flex-col items-center justify-center min-h-[280px] sm:min-h-[350px] md:min-h-[400px] text-center p-3 sm:p-4"
       >
         <h3 className="font-display text-3xl text-primary mb-4 neon-text">
           PRÉPARE-TOI AU DÉFI !
@@ -116,7 +116,7 @@ const GameLobby = ({
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="flex flex-col items-center justify-center min-h-[400px] text-center p-4"
+        className="flex flex-col items-center justify-center min-h-[280px] sm:min-h-[350px] md:min-h-[400px] text-center p-3 sm:p-4"
       >
         <h3 className="font-display text-3xl text-primary mb-6 neon-text">
           JOUEURS CONNECTÉS
@@ -172,23 +172,23 @@ const GameLobby = ({
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="flex flex-col items-center justify-center min-h-[400px] text-center"
+        className="flex flex-col items-center justify-center min-h-[280px] sm:min-h-[350px] md:min-h-[400px] text-center px-2 sm:px-4 lg:px-8 py-4 sm:py-6 md:py-8"
       >
-        <h3 className="font-display text-3xl text-primary mb-8 neon-text">
+        <h3 className="font-display text-2xl sm:text-3xl text-primary mb-4 sm:mb-8 neon-text">
           CHOISIS TON RÔLE
         </h3>
-        <div className="flex flex-col md:flex-row gap-4 md:gap-8">
+        <div className="flex flex-col md:flex-row gap-2 sm:gap-3 md:gap-4 lg:gap-6 w-full max-w-full">
           {/* Hunter Card */}
           <motion.div
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            className="w-full max-w-sm md:w-64 p-6 bg-card/40 border-2 border-primary/50 rounded-xl cursor-pointer"
+            className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 bg-card/40 border-2 border-primary/50 rounded-xl cursor-pointer overflow-hidden"
             onClick={() => handleRoleSelect("hunter")}
           >
-            <h4 className="font-display text-2xl text-accent neon-text mb-2">
+            <h4 className="font-display text-lg sm:text-xl md:text-2xl text-accent neon-text mb-2">
               CHASSEUR
             </h4>
-            <p className="text-sm text-muted-foreground mb-4">
+            <p className="text-xs sm:text-xs md:text-sm text-muted-foreground mb-4 break-words line-clamp-2">
               Traque tes adversaires et tends-leur des pièges mortels.
             </p>
             <Button variant="cyber" className="w-full">
@@ -200,13 +200,13 @@ const GameLobby = ({
           <motion.div
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            className="w-full max-w-sm md:w-64 p-6 bg-card/40 border-2 border-secondary/50 rounded-xl cursor-pointer"
+            className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 bg-card/40 border-2 border-secondary/50 rounded-xl cursor-pointer overflow-hidden"
             onClick={() => handleRoleSelect("prey")}
           >
-            <h4 className="font-display text-2xl text-emerald-400 neon-text mb-2">
+            <h4 className="font-display text-lg sm:text-xl md:text-2xl text-emerald-400 neon-text mb-2">
               PROIE
             </h4>
-            <p className="text-sm text-muted-foreground mb-4">
+            <p className="text-xs sm:text-xs md:text-sm text-muted-foreground mb-4 break-words line-clamp-2">
               Échappe à tes poursuivants et survit jusqu'à la fin.
             </p>
             <Button variant="outline" className="w-full">
@@ -217,15 +217,14 @@ const GameLobby = ({
           <motion.div
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
-            className="w-full max-w-sm md:w-64 p-6 bg-card/30 border-2 border-muted/30 rounded-xl cursor-pointer"
+            className="flex-1 min-w-0 p-3 sm:p-4 md:p-6 bg-card/30 border-2 border-white/50 rounded-xl cursor-pointer overflow-hidden"
             onClick={() => handleRoleSelect("spectator")}
           >
-            <h4 className="font-display text-2xl text-muted neon-text mb-2">
+            <h4 className="font-display text-lg sm:text-xl md:text-2xl text-white/85 neon-text mb-2">
               SPECTATEUR
             </h4>
-            <p className="text-sm text-muted-foreground mb-4">
-              Regarde la partie en direct et consulte les statistiques des
-              joueurs (lecture seule).
+            <p className="text-xs sm:text-xs md:text-sm text-muted-foreground mb-4 break-words line-clamp-2">
+              Regarde la partie et consulte les stats des joueurs.
             </p>
             <Button variant="outline" className="w-full">
               REGARDER
@@ -272,7 +271,7 @@ const GameLobby = ({
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="relative p-6 bg-card/30 backdrop-blur-sm border-2 border-primary/30 rounded-xl min-h-[500px]"
+      className="relative p-3 sm:p-4 md:p-6 bg-card/30 backdrop-blur-sm border-2 border-primary/30 rounded-xl min-h-[auto] sm:min-h-[auto] md:min-h-[500px]"
     >
       {currentStep === LobbyStep.ROLE_SELECTION && renderRoleSelection()}
       {currentStep === LobbyStep.GAME_CONTEXT && renderGameContext()}
@@ -280,37 +279,37 @@ const GameLobby = ({
       {currentStep === LobbyStep.FULL_LOBBY && (
         <>
           {/* Header */}
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="font-display text-2xl text-foreground tracking-wide">
+          <div className="flex flex-row items-center justify-between gap-1 sm:gap-2 md:gap-4 mb-3 sm:mb-6">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg sm:text-xl md:text-2xl text-foreground tracking-wide truncate">
                 LOBBY
               </h2>
-              <div className="flex items-center gap-2 mt-1">
-                <Users className="w-4 h-4 text-primary" />
-                <span className="text-sm text-muted-foreground font-mono">
-                  {players.length} JOUEURS CONNECTÉS
+              <div className="flex items-center gap-1 mt-1">
+                <Users className="w-3 h-3 sm:w-4 sm:h-4 text-primary flex-shrink-0" />
+                <span className="text-xs text-muted-foreground font-mono truncate">
+                  {players.length}J
                 </span>
               </div>
             </div>
 
             {/* Game code */}
-            <div className="text-right">
-              <div className="text-xs text-muted-foreground font-mono mb-1">
-                CODE PARTIE
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="font-display text-2xl text-primary tracking-widest neon-text">
+            <div className="text-right flex items-center gap-1 sm:gap-2 flex-shrink-0">
+              <div>
+                <div className="text-xs text-muted-foreground font-mono mb-0 sm:mb-1 hidden sm:block">
+                  CODE
+                </div>
+                <span className="font-display text-base sm:text-lg md:text-2xl text-primary tracking-widest neon-text">
                   {gameCode}
                 </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  onClick={handleShare}
-                >
-                  <Share2 className="w-4 h-4" />
-                </Button>
               </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 flex-shrink-0"
+                onClick={handleShare}
+              >
+                <Share2 className="w-4 h-4" />
+              </Button>
             </div>
           </div>
 

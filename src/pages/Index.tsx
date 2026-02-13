@@ -539,9 +539,9 @@ const Index = () => {
             initial={{ opacity: 0, x: 100 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -100 }}
-            className="relative z-10 min-h-screen flex flex-col items-center justify-center p-6"
+            className="relative z-10 w-full min-h-screen sm:flex sm:flex-col sm:items-center sm:justify-center p-3 sm:p-4 md:p-6 py-6 sm:py-8"
           >
-            <div className="w-full max-w-md">
+            <div className="w-full max-w-sm sm:max-w-md">
               <Button
                 variant="ghost"
                 className="mb-6"

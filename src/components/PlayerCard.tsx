@@ -9,7 +9,6 @@ interface PlayerCardProps {
   id?: string;
   name: string;
   avatar?: string;
-  role: "hunter" | "prey" | "waiting";
   role: "hunter" | "prey" | "waiting" | "spectator";
   status: "online" | "eliminated" | "winner";
   distance?: number;
