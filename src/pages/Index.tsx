@@ -626,36 +626,38 @@ const Index = () => {
           </motion.div>
         )}
 
-        {game?.status === "finished" && winner && (
-          <motion.div
-            key="finished"
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-          >
-            {winner.id === currentPlayer?.id ? (
-              <VictoryScreen
-                winnerName={winner.player_name}
-                onBackToMenu={handleLeaveGame}
-                onReplay={handleReplay}
-                stats={gameStats.stats}
-                playerRole={
-                  currentPlayer?.role as "hunter" | "prey" | undefined
-                }
-              />
-            ) : (
-              <DefeatScreen
-                winnerName={winner.player_name}
-                onBackToMenu={handleLeaveGame}
-                onReplay={handleReplay}
-                stats={gameStats.stats}
-                playerRole={
-                  currentPlayer?.role as "hunter" | "prey" | undefined
-                }
-              />
-            )}
-          </motion.div>
-        )}
+        {game?.status === "finished" &&
+          winner &&
+          currentPlayer?.role !== "spectator" && (
+            <motion.div
+              key="finished"
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.8 }}
+            >
+              {winner.id === currentPlayer?.id ? (
+                <VictoryScreen
+                  winnerName={winner.player_name}
+                  onBackToMenu={handleLeaveGame}
+                  onReplay={handleReplay}
+                  stats={gameStats.stats}
+                  playerRole={
+                    currentPlayer?.role as "hunter" | "prey" | undefined
+                  }
+                />
+              ) : (
+                <DefeatScreen
+                  winnerName={winner.player_name}
+                  onBackToMenu={handleLeaveGame}
+                  onReplay={handleReplay}
+                  stats={gameStats.stats}
+                  playerRole={
+                    currentPlayer?.role as "hunter" | "prey" | undefined
+                  }
+                />
+              )}
+            </motion.div>
+          )}
       </AnimatePresence>
     </div>
   );
