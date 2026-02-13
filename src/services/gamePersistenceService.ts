@@ -1,6 +1,6 @@
 /**
  * Game Persistence Service
- * 
+ *
  * Handles automatic re-login and session recovery
  * Stores game state in localStorage for seamless reconnection
  */
@@ -11,28 +11,30 @@ interface GameSession {
   playerId: string;
   playerName: string;
   sessionId: string;
-  gameStatus: 'lobby' | 'playing' | 'finished';
-  role: 'hunter' | 'prey' | 'waiting';
+  gameStatus: "lobby" | "playing" | "finished";
+  role: "hunter" | "prey" | "waiting" | "spectator";
   joinedAt: number;
   lastActiveAt: number;
 }
 
-const SESSION_KEY = 'manhunt_game_session';
+const SESSION_KEY = "manhunt_game_session";
 const SESSION_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 /**
  * Save current game session to localStorage
  */
-export const saveGameSession = (session: Omit<GameSession, 'lastActiveAt'>): void => {
+export const saveGameSession = (
+  session: Omit<GameSession, "lastActiveAt">,
+): void => {
   try {
     const sessionData: GameSession = {
       ...session,
       lastActiveAt: Date.now(),
     };
     localStorage.setItem(SESSION_KEY, JSON.stringify(sessionData));
-    console.log('💾 Game session saved:', sessionData.gameCode);
+    console.log("💾 Game session saved:", sessionData.gameCode);
   } catch (error) {
-    console.error('❌ Failed to save game session:', error);
+    console.error("❌ Failed to save game session:", error);
   }
 };
 
@@ -49,15 +51,19 @@ export const getSavedGameSession = (): GameSession | null => {
     // Check if session is expired
     const age = Date.now() - session.lastActiveAt;
     if (age > SESSION_EXPIRY_MS) {
-      console.log('⏰ Game session expired');
+      console.log("⏰ Game session expired");
       clearGameSession();
       return null;
     }
 
-    console.log('📦 Found saved session:', session.gameCode, `(${Math.floor(age / 1000)}s ago)`);
+    console.log(
+      "📦 Found saved session:",
+      session.gameCode,
+      `(${Math.floor(age / 1000)}s ago)`,
+    );
     return session;
   } catch (error) {
-    console.error('❌ Failed to load game session:', error);
+    console.error("❌ Failed to load game session:", error);
     return null;
   }
 };
@@ -74,7 +80,7 @@ export const updateSessionActivity = (): void => {
     session.lastActiveAt = Date.now();
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   } catch (error) {
-    console.error('❌ Failed to update session activity:', error);
+    console.error("❌ Failed to update session activity:", error);
   }
 };
 
@@ -84,9 +90,9 @@ export const updateSessionActivity = (): void => {
 export const clearGameSession = (): void => {
   try {
     localStorage.removeItem(SESSION_KEY);
-    console.log('🗑️ Game session cleared');
+    console.log("🗑️ Game session cleared");
   } catch (error) {
-    console.error('❌ Failed to clear game session:', error);
+    console.error("❌ Failed to clear game session:", error);
   }
 };
 
@@ -95,13 +101,15 @@ export const clearGameSession = (): void => {
  */
 export const hasActiveSession = (): boolean => {
   const session = getSavedGameSession();
-  return session !== null && session.gameStatus !== 'finished';
+  return session !== null && session.gameStatus !== "finished";
 };
 
 /**
  * Update session game status
  */
-export const updateSessionStatus = (status: GameSession['gameStatus']): void => {
+export const updateSessionStatus = (
+  status: GameSession["gameStatus"],
+): void => {
   try {
     const savedData = localStorage.getItem(SESSION_KEY);
     if (!savedData) return;
@@ -110,16 +118,16 @@ export const updateSessionStatus = (status: GameSession['gameStatus']): void => 
     session.gameStatus = status;
     session.lastActiveAt = Date.now();
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    console.log('📝 Session status updated:', status);
+    console.log("📝 Session status updated:", status);
   } catch (error) {
-    console.error('❌ Failed to update session status:', error);
+    console.error("❌ Failed to update session status:", error);
   }
 };
 
 /**
  * Update session role
  */
-export const updateSessionRole = (role: GameSession['role']): void => {
+export const updateSessionRole = (role: GameSession["role"]): void => {
   try {
     const savedData = localStorage.getItem(SESSION_KEY);
     if (!savedData) return;
@@ -128,9 +136,9 @@ export const updateSessionRole = (role: GameSession['role']): void => {
     session.role = role;
     session.lastActiveAt = Date.now();
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    console.log('👤 Session role updated:', role);
+    console.log("👤 Session role updated:", role);
   } catch (error) {
-    console.error('❌ Failed to update session role:', error);
+    console.error("❌ Failed to update session role:", error);
   }
 };
 
@@ -138,7 +146,9 @@ export const updateSessionRole = (role: GameSession['role']): void => {
  * Setup heartbeat to keep session alive
  * Returns cleanup function
  */
-export const startSessionHeartbeat = (intervalMs: number = 30000): (() => void) => {
+export const startSessionHeartbeat = (
+  intervalMs: number = 30000,
+): (() => void) => {
   const intervalId = setInterval(() => {
     updateSessionActivity();
   }, intervalMs);
@@ -150,10 +160,10 @@ export const startSessionHeartbeat = (intervalMs: number = 30000): (() => void) 
     }
   };
 
-  document.addEventListener('visibilitychange', handleVisibilityChange);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
 
   return () => {
     clearInterval(intervalId);
-    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
   };
 };

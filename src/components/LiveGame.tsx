@@ -247,6 +247,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
   const isHunter = currentPlayer?.role === "hunter";
   const isPrey = currentPlayer?.role === "prey";
+  const isSpectator = currentPlayer?.role === "spectator";
 
   // Get active trap effects for current player
   const activeEffects = useMemo(
@@ -401,6 +402,15 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
   const handlePlaceTrap = useCallback(
     async (trapType: Trap["trap_type"]) => {
+      if (isSpectator) {
+        addNotificationRef.current(
+          "info",
+          "Spectateur",
+          "Vous ne pouvez pas poser de pièges en tant que spectateur",
+        );
+        feedback.trigger("error");
+        return;
+      }
       if (!selectedTrapLocation) {
         addNotificationRef.current(
           "warning",
@@ -454,7 +464,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         }));
       }
     },
-    [selectedTrapLocation, placeTrap, setTrapCooldowns, feedback],
+    [selectedTrapLocation, placeTrap, setTrapCooldowns, feedback, isSpectator],
   );
 
   useEffect(() => {
@@ -498,7 +508,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           name: p.player_name,
           latitude: p.latitude!,
           longitude: p.longitude!,
-          role: p.role as "hunter" | "prey" | "waiting",
+          role: p.role as "hunter" | "prey" | "waiting" | "spectator",
           isCurrentPlayer: p.id === currentPlayer?.id,
         };
       });
@@ -563,7 +573,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           currentPosition={currentPosition}
           onMapClick={handleMapClick}
           showAllPlayers={false}
-          currentPlayerRole={currentPlayer?.role as "hunter" | "prey"}
+          currentPlayerRole={
+            currentPlayer?.role as "hunter" | "prey" | "spectator"
+          }
         />
       </div>
 
@@ -593,6 +605,15 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         </div>
       </motion.header>
 
+      {/* Traps disabled banner */}
+      {game?.traps_enabled === false && (
+        <div className="fixed top-12 left-0 right-0 z-25 flex justify-center">
+          <div className="mt-2 px-3 py-2 rounded-md bg-destructive/90 text-white text-sm font-medium shadow-lg border border-destructive/70">
+            PIÈGES DÉSACTIVÉS POUR CETTE PARTIE
+          </div>
+        </div>
+      )}
+
       {/* --- Dashboard Panel (Left) --- */}
       <AnimatePresence>
         {isDashboardOpen && (
@@ -609,28 +630,46 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                 className={`px-4 py-3 rounded-lg border-2 ${
                   isHunter
                     ? "border-neon-red bg-neon-red/10"
-                    : "border-neon-green bg-neon-green/10"
+                    : isPrey
+                      ? "border-neon-green bg-neon-green/10"
+                      : "border-muted/20 bg-muted/5"
                 }`}
               >
                 <div className="flex items-center gap-3">
                   {isHunter ? (
                     <Crosshair className="w-6 h-6 text-neon-red" />
-                  ) : (
+                  ) : isPrey ? (
                     <Eye className="w-6 h-6 text-neon-green" />
+                  ) : (
+                    <Users className="w-6 h-6 text-muted-foreground" />
                   )}
                   <div>
                     <div
-                      className={`font-display text-sm ${isHunter ? "text-neon-red" : "text-neon-green"}`}
+                      className={`font-display text-sm ${
+                        isHunter
+                          ? "text-neon-red"
+                          : isPrey
+                            ? "text-neon-green"
+                            : "text-muted-foreground"
+                      }`}
                     >
-                      {isHunter ? "CHASSEUR" : "PROIE"}
+                      {isHunter ? "CHASSEUR" : isPrey ? "PROIE" : "SPECTATEUR"}
                     </div>
                     <div className="text-xs text-muted-foreground font-mono">
                       {isHunter
                         ? "Traquez la proie"
-                        : `Survivez ${game?.duration_minutes || ""} min`}
+                        : isPrey
+                          ? `Survivez ${game?.duration_minutes || ""} min`
+                          : "Lecture seule — visualisation"}
                     </div>
                   </div>
                 </div>
+
+                {isSpectator && (
+                  <div className="mt-3 inline-block px-2 py-1 text-xs font-mono rounded bg-muted/10 border border-muted/20 text-muted-foreground">
+                    SPECTATEUR — Lecture seule
+                  </div>
+                )}
               </div>
 
               {/* Game Dashboard */}
@@ -739,7 +778,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                   )}
                 </div>
 
-                {isPrey && !isMobile && (
+                {isPrey && game?.traps_enabled !== false && !isMobile && (
                   <div>
                     {showTraps ? (
                       <div className="space-y-3">
@@ -747,7 +786,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                           onSelectTrap={handlePlaceTrap}
                           activeCooldowns={trapCooldowns}
                           canPlaceTraps={
-                            !!selectedTrapLocation || !!geo.latitude
+                            game?.traps_enabled !== false as boolean &&
+                            !isSpectator &&
+                            (!!selectedTrapLocation || !!geo.latitude)
                           }
                           usedTrapTypes={usedTrapTypes}
                         />
@@ -833,7 +874,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         className="fixed bottom-4 right-4 z-30"
       >
         <div className="flex flex-col gap-3">
-          {isPrey && !showTraps && (
+          {isPrey && game?.traps_enabled !== false && !showTraps && (
             <Button
               variant="prey"
               size={isMobile ? "lg" : "xl"}
@@ -883,7 +924,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       )}
 
       {/* Mobile Trap Selector (Sheet) - Higher z-index */}
-      {isPrey && isMobile && (
+      {isPrey && isMobile && game?.traps_enabled !== false && (
         <Sheet open={showTraps} onOpenChange={setShowTraps}>
           <SheetContent
             side="bottom"
@@ -903,7 +944,11 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
               <TrapSelector
                 onSelectTrap={handlePlaceTrap}
                 activeCooldowns={trapCooldowns}
-                canPlaceTraps={!!selectedTrapLocation || !!geo.latitude}
+                canPlaceTraps={
+                  game?.traps_enabled !== false as boolean &&
+                  !isSpectator &&
+                  (!!selectedTrapLocation || !!geo.latitude)
+                }
               />
               {!selectedTrapLocation && geo.latitude && (
                 <Button

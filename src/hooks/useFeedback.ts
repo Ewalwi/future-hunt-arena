@@ -34,8 +34,18 @@ export const useFeedback = () => {
   // Initialiser le contexte audio
   const getAudioContext = useCallback(() => {
     if (!audioContextRef.current) {
-      audioContextRef.current = new (window.AudioContext ||
-        (window as any).webkitAudioContext)();
+      // Some browsers expose webkitAudioContext; strongly type the window access
+      const win = window as unknown as {
+        AudioContext?: typeof AudioContext;
+        webkitAudioContext?: typeof AudioContext;
+      };
+      const globalObj = globalThis as unknown as {
+        AudioContext?: typeof AudioContext;
+      };
+      const Ctor =
+        win.AudioContext || win.webkitAudioContext || globalObj.AudioContext;
+      if (!Ctor) throw new Error("AudioContext not available");
+      audioContextRef.current = new Ctor();
     }
     return audioContextRef.current;
   }, []);
@@ -48,7 +58,7 @@ export const useFeedback = () => {
       frequency: number,
       duration: number = 200,
       type: OscillatorType = "sine",
-      volume: number = 0.3
+      volume: number = 0.3,
     ) => {
       try {
         const ctx = getAudioContext();
@@ -64,7 +74,7 @@ export const useFeedback = () => {
         gainNode.gain.setValueAtTime(volume, ctx.currentTime);
         gainNode.gain.exponentialRampToValueAtTime(
           0.01,
-          ctx.currentTime + duration / 1000
+          ctx.currentTime + duration / 1000,
         );
 
         oscillator.start(ctx.currentTime);
@@ -73,7 +83,7 @@ export const useFeedback = () => {
         console.error("Erreur lecture son:", error);
       }
     },
-    [getAudioContext]
+    [getAudioContext],
   );
 
   /**
@@ -203,7 +213,7 @@ export const useFeedback = () => {
           console.warn("Type de feedback inconnu:", type);
       }
     },
-    [playTone, vibrate]
+    [playTone, vibrate],
   );
 
   /**

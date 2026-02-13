@@ -1,8 +1,8 @@
 import { motion } from "framer-motion";
 import { Play, Settings, Share2, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react"; // Import useMemo, useState, useEffect
 import PlayerCard from "./PlayerCard";
 import { Button } from "./ui/button";
-import { useMemo, useState, useEffect } from "react"; // Import useMemo, useState, useEffect
 
 // Define LobbyStep enum
 enum LobbyStep {
@@ -15,7 +15,7 @@ enum LobbyStep {
 interface Player {
   id: string;
   name: string;
-  role: "hunter" | "prey" | "waiting";
+  role: "hunter" | "prey" | "waiting" | "spectator";
   status: "online" | "eliminated" | "winner";
 }
 
@@ -28,7 +28,7 @@ interface GameLobbyProps {
   currentPlayerId?: string;
   onSetRole?: (
     playerId: string,
-    role: "hunter" | "prey" | "waiting"
+    role: "hunter" | "prey" | "waiting" | "spectator",
   ) => Promise<boolean> | boolean;
 }
 
@@ -77,13 +77,13 @@ const GameLobby = ({
   // Effect to block scroll when not in FULL_LOBBY
   useEffect(() => {
     if (currentStep !== LobbyStep.FULL_LOBBY) {
-      document.body.style.overflow = 'hidden';
+      document.body.style.overflow = "hidden";
     } else {
-      document.body.style.overflow = ''; // Reset to default
+      document.body.style.overflow = ""; // Reset to default
     }
 
     return () => {
-      document.body.style.overflow = ''; // Ensure overflow is reset on unmount
+      document.body.style.overflow = ""; // Ensure overflow is reset on unmount
     };
   }, [currentStep]);
 
@@ -99,11 +99,12 @@ const GameLobby = ({
           PRÉPARE-TOI AU DÉFI !
         </h3>
         <p className="text-lg text-muted-foreground max-w-2xl">
-          Dans "Future Hunt Arena", le chasseur doit traquer la proie dans un environnement urbain futuriste.
-          Utilise ton radar, pose des pièges, et anticipe les mouvements de ton adversaire.
-          La proie, quant à elle, doit survivre en évitant les pièges et en exploitant son environnement pour disparaître.
-          Chaque partie est une course contre la montre pour la survie ou la capture.
-          Que la chasse commence !
+          Dans "Future Hunt Arena", le chasseur doit traquer la proie dans un
+          environnement urbain futuriste. Utilise ton radar, pose des pièges, et
+          anticipe les mouvements de ton adversaire. La proie, quant à elle,
+          doit survivre en évitant les pièges et en exploitant son environnement
+          pour disparaître. Chaque partie est une course contre la montre pour
+          la survie ou la capture. Que la chasse commence !
         </p>
       </motion.div>
     );
@@ -137,8 +138,8 @@ const GameLobby = ({
                   player.role === "hunter"
                     ? "bg-accent/20 text-accent"
                     : player.role === "prey"
-                    ? "bg-emerald-400/20 text-emerald-400"
-                    : "bg-muted/20 text-muted-foreground"
+                      ? "bg-emerald-400/20 text-emerald-400"
+                      : "bg-muted/20 text-muted-foreground"
                 }`}
               >
                 {player.role.toUpperCase()}
@@ -156,7 +157,7 @@ const GameLobby = ({
   const renderRoleSelection = () => {
     if (!currentPlayerId || !onSetRole) return null; // Should not happen if initialStep is ROLE_SELECTION
 
-    const handleRoleSelect = async (role: "hunter" | "prey") => {
+    const handleRoleSelect = async (role: "hunter" | "prey" | "spectator") => {
       const success = await onSetRole(currentPlayerId, role);
       if (success) {
         setCurrentStep(LobbyStep.GAME_CONTEXT);
@@ -212,14 +213,36 @@ const GameLobby = ({
               DEVENIR PROIE
             </Button>
           </motion.div>
+          {/* Spectator Card */}
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            className="w-full max-w-sm md:w-64 p-6 bg-card/30 border-2 border-muted/30 rounded-xl cursor-pointer"
+            onClick={() => handleRoleSelect("spectator")}
+          >
+            <h4 className="font-display text-2xl text-muted neon-text mb-2">
+              SPECTATEUR
+            </h4>
+            <p className="text-sm text-muted-foreground mb-4">
+              Regarde la partie en direct et consulte les statistiques des
+              joueurs (lecture seule).
+            </p>
+            <Button variant="outline" className="w-full">
+              REGARDER
+            </Button>
+          </motion.div>
         </div>
       </motion.div>
     );
   };
 
   const minPlayers = 2;
-  const readyPlayers = useMemo(() => players.filter(p => p.role !== "waiting"), [players]);
-  const allReady = players.length >= minPlayers && readyPlayers.length === players.length;
+  const readyPlayers = useMemo(
+    () => players.filter((p) => p.role !== "waiting"),
+    [players],
+  );
+  const allReady =
+    players.length >= minPlayers && readyPlayers.length === players.length;
   const canStart = allReady;
 
   const handleShare = () => {
@@ -314,21 +337,21 @@ const GameLobby = ({
             ))}
 
             {/* Empty slots */}
-            {Array.from({ length: Math.max(0, minPlayers - players.length) }).map(
-              (_, index) => (
-                <motion.div
-                  key={`empty-${index}`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: (players.length + index) * 0.1 }}
-                  className="p-4 border-2 border-dashed border-muted rounded-lg flex items-center justify-center"
-                >
-                  <span className="text-muted-foreground font-mono text-sm">
-                    EN ATTENTE D'UN JOUEUR...
-                  </span>
-                </motion.div>
-              )
-            )}
+            {Array.from({
+              length: Math.max(0, minPlayers - players.length),
+            }).map((_, index) => (
+              <motion.div
+                key={`empty-${index}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: (players.length + index) * 0.1 }}
+                className="p-4 border-2 border-dashed border-muted rounded-lg flex items-center justify-center"
+              >
+                <span className="text-muted-foreground font-mono text-sm">
+                  EN ATTENTE D'UN JOUEUR...
+                </span>
+              </motion.div>
+            ))}
           </div>
 
           {/* Actions */}

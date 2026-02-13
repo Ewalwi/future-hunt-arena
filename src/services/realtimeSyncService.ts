@@ -1,7 +1,7 @@
 ﻿/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Real-time Sync Service
- * 
+ *
  * Manages Supabase realtime subscriptions for game state synchronization
  * Handles players, traps, events, and game updates
  */
@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { RealtimeChannel } from "@supabase/supabase-js";
 
 export type GameStatus = "lobby" | "playing" | "finished";
-export type PlayerRole = "waiting" | "hunter" | "prey";
+export type PlayerRole = "waiting" | "hunter" | "prey" | "spectator";
 export type PlayerStatus = "alive" | "eliminated" | "winner";
 
 export interface Game {
@@ -19,6 +19,7 @@ export interface Game {
   host_id: string;
   status: GameStatus;
   duration_minutes: number;
+  traps_enabled?: boolean;
   hunter_vision_radius_meters: number;
   started_at: string | null;
   ends_at: string | null;
@@ -44,7 +45,12 @@ export interface Trap {
   id: string;
   game_id: string;
   player_id: string;
-  trap_type: "fake_position" | "radar_jam" | "decoy" | "speed_boost" | "invisibility";
+  trap_type:
+    | "fake_position"
+    | "radar_jam"
+    | "decoy"
+    | "speed_boost"
+    | "invisibility";
   latitude: number;
   longitude: number;
   radius_meters: number;
@@ -80,7 +86,7 @@ export interface RealtimeCallbacks {
  */
 export const subscribeToGame = (
   gameId: string,
-  callbacks: RealtimeCallbacks
+  callbacks: RealtimeCallbacks,
 ): RealtimeChannel => {
   console.log("🔍 Setting up realtime subscriptions for game:", gameId);
 
@@ -102,7 +108,7 @@ export const subscribeToGame = (
     },
     (payload) => {
       console.log("🎮 Game update:", payload.eventType);
-      
+
       if (payload.eventType === "UPDATE" && callbacks.onGameUpdate) {
         try {
           callbacks.onGameUpdate(payload.new as Game);
@@ -111,7 +117,7 @@ export const subscribeToGame = (
           callbacks.onError?.(error as Error);
         }
       }
-    }
+    },
   );
 
   // Subscribe to player changes
@@ -142,7 +148,7 @@ export const subscribeToGame = (
         console.error("Error in player callback:", error);
         callbacks.onError?.(error as Error);
       }
-    }
+    },
   );
 
   // Subscribe to trap changes
@@ -159,7 +165,7 @@ export const subscribeToGame = (
 
       try {
         const trap = payload.new as Trap;
-        
+
         if (payload.eventType === "INSERT") {
           callbacks.onTrapPlaced?.(trap);
         } else if (payload.eventType === "UPDATE" && !trap.is_active) {
@@ -169,7 +175,7 @@ export const subscribeToGame = (
         console.error("Error in trap callback:", error);
         callbacks.onError?.(error as Error);
       }
-    }
+    },
   );
 
   // Subscribe to events
@@ -190,13 +196,13 @@ export const subscribeToGame = (
         console.error("Error in event callback:", error);
         callbacks.onError?.(error as Error);
       }
-    }
+    },
   );
 
   // Subscribe to channel
   channel.subscribe((status) => {
     console.log("📡 Subscription status:", status);
-    
+
     if (status === "SUBSCRIBED") {
       console.log("✅ Successfully subscribed to game:", gameId);
     } else if (status === "CHANNEL_ERROR") {
@@ -217,7 +223,7 @@ export const subscribeToGame = (
  * Unsubscribe from game updates
  */
 export const unsubscribeFromGame = async (
-  channel: RealtimeChannel
+  channel: RealtimeChannel,
 ): Promise<void> => {
   try {
     await supabase.removeChannel(channel);
@@ -233,11 +239,11 @@ export const unsubscribeFromGame = async (
 export const broadcastToGame = async (
   gameId: string,
   eventType: string,
-  data: any
+  data: any,
 ): Promise<{ success: boolean; error?: string }> => {
   try {
     const channel = supabase.channel(`game:${gameId}`);
-    
+
     await channel.send({
       type: "broadcast",
       event: eventType,
@@ -262,7 +268,7 @@ export const trackPlayerPresence = (
   gameId: string,
   playerId: string,
   playerName: string,
-  onPresenceChange?: (players: Map<string, any>) => void
+  onPresenceChange?: (players: Map<string, any>) => void,
 ): RealtimeChannel => {
   const channel = supabase.channel(`presence:${gameId}`);
 
@@ -302,7 +308,7 @@ export const trackPlayerPresence = (
  * Get initial game state (for new subscribers)
  */
 export const getInitialGameState = async (
-  gameId: string
+  gameId: string,
 ): Promise<{
   game: Game | null;
   players: Player[];
@@ -377,7 +383,7 @@ export const getInitialGameState = async (
 export const optimisticUpdate = async <T>(
   localUpdateFn: () => void,
   serverUpdateFn: () => Promise<T>,
-  rollbackFn?: () => void
+  rollbackFn?: () => void,
 ): Promise<{ success: boolean; data?: T; error?: string }> => {
   // Apply local change immediately
   localUpdateFn();
@@ -396,4 +402,3 @@ export const optimisticUpdate = async <T>(
     };
   }
 };
-

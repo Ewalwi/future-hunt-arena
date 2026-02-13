@@ -10,12 +10,13 @@ interface PlayerCardProps {
   name: string;
   avatar?: string;
   role: "hunter" | "prey" | "waiting";
+  role: "hunter" | "prey" | "waiting" | "spectator";
   status: "online" | "eliminated" | "winner";
   distance?: number;
   canChangeRole?: boolean;
   onChangeRole?: (
     playerId: string | undefined,
-    role: "hunter" | "prey" | "waiting"
+    role: "hunter" | "prey" | "waiting" | "spectator",
   ) => Promise<boolean> | boolean;
 }
 
@@ -51,6 +52,13 @@ const PlayerCard = ({
       borderClass: "border-primary/50 hover:border-primary",
       glowClass: "hover:shadow-[0_0_20px_hsl(180_100%_50%_/_0.3)]",
     },
+    spectator: {
+      icon: User,
+      color: "muted",
+      label: "SPECTATEUR",
+      borderClass: "border-muted/50 hover:border-muted",
+      glowClass: "hover:shadow-[0_0_20px_rgba(158,158,158,0.2)]",
+    },
   };
 
   const config = roleConfig[role];
@@ -58,7 +66,9 @@ const PlayerCard = ({
 
   const { playType } = useClickSound();
 
-  const handleChangeRole = async (newRole: "hunter" | "prey" | "waiting") => {
+  const handleChangeRole = async (
+    newRole: "hunter" | "prey" | "waiting" | "spectator",
+  ) => {
     if (!onChangeRole) return;
     try {
       const res = await onChangeRole(id, newRole);
@@ -87,8 +97,8 @@ const PlayerCard = ({
           status === "online"
             ? "bg-neon-green animate-pulse"
             : status === "eliminated"
-            ? "bg-neon-red"
-            : "bg-neon-yellow"
+              ? "bg-neon-red"
+              : "bg-neon-yellow"
         }`}
       />
 

@@ -250,7 +250,7 @@ const Index = () => {
   const lobbyPlayers = players.map((p) => ({
     id: p.id,
     name: p.player_name,
-    role: p.role as "hunter" | "prey" | "waiting",
+    role: p.role as "hunter" | "prey" | "waiting" | "spectator",
     status:
       p.status === "alive"
         ? ("online" as const)

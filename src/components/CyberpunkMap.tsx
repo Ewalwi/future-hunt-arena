@@ -9,7 +9,7 @@ interface MapPlayer {
   name: string;
   latitude: number;
   longitude: number;
-  role: "hunter" | "prey" | "waiting";
+  role: "hunter" | "prey" | "waiting" | "spectator";
   isCurrentPlayer?: boolean;
 }
 
@@ -27,19 +27,20 @@ interface CyberpunkMapProps {
   currentPosition?: { latitude: number; longitude: number };
   onMapClick?: (lat: number, lng: number) => void;
   showAllPlayers?: boolean;
-  currentPlayerRole?: "hunter" | "prey";
+  currentPlayerRole?: "hunter" | "prey" | "spectator";
 }
 
 // Custom cyberpunk styled icons
 const createCustomIcon = (
-  role: "hunter" | "prey" | "waiting",
+  role: "hunter" | "prey" | "waiting" | "spectator",
   isCurrentPlayer: boolean,
 ) => {
   const colors = {
     hunter: { primary: "#ff3366", glow: "rgba(255,51,102,0.5)" },
     prey: { primary: "#00ff88", glow: "rgba(0,255,136,0.5)" },
     waiting: { primary: "#00d4ff", glow: "rgba(0,212,255,0.5)" },
-  };
+    spectator: { primary: "#9e9e9e", glow: "rgba(158,158,158,0.35)" },
+  } as const;
 
   const color = colors[role];
   const size = isCurrentPlayer ? 20 : 14;
