@@ -17,9 +17,7 @@ import {
 import { useUsedTrapTypes } from "@/hooks/useUsedTrapTypes";
 import type { Player, Trap } from "@/services/realtimeSyncService";
 import {
-  ActiveTrapEffect,
   getActiveEffects,
-  getActiveEffectsForGame,
   isPreyInvisibleForHunter,
   isRadarJammed,
 } from "@/services/trapEffectsService";
@@ -69,8 +67,6 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   const { notifications, addNotification, dismissNotification } =
     useGameNotifications();
 
-  const [allGameEffects, setAllGameEffects] = useState<ActiveTrapEffect[]>([]);
-
   const {
     game,
     players,
@@ -78,6 +74,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     events,
     timerState,
     traps,
+    activeEffects,
     updatePosition,
     placeTrap,
     capturePrey,
@@ -85,24 +82,26 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     eliminateCurrentPlayer,
   } = multiplayer;
 
+  // Use activeEffects directly from multiplayer context (already subscribed in real-time)
+
+  // Use activeEffects directly from multiplayer context (already subscribed in real-time)
+
   useEffect(() => {
     if (!game?.id) return;
     let mounted = true;
 
-    const fetchEffects = () => {
-      getActiveEffectsForGame(game.id).then((effects) => {
-        if (mounted) setAllGameEffects(effects);
+    // Sync activeEffects from multiplayer hook
+    if (mounted) {
+      console.log("🔄 Syncing effects from multiplayer:", {
+        count: activeEffects.length,
+        effects: activeEffects,
       });
-    };
-
-    fetchEffects();
-    const intervalId = setInterval(fetchEffects, 2000); // Poll for effects
+    }
 
     return () => {
       mounted = false;
-      clearInterval(intervalId);
     };
-  }, [game?.id]);
+  }, [game?.id, activeEffects]);
 
   const eliminatePlayerRef = useRef(eliminateCurrentPlayer);
   const addNotificationRef = useRef(addNotification);
@@ -250,17 +249,17 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   const isSpectator = currentPlayer?.role === "spectator";
 
   // Get active trap effects for current player
-  const activeEffects = useMemo(
+  const myEffects = useMemo(
     () =>
-      currentPlayer ? getActiveEffects(currentPlayer.id, allGameEffects) : [],
-    [currentPlayer?.id, allGameEffects], // Re-check when effects change
+      currentPlayer ? getActiveEffects(currentPlayer.id, activeEffects) : [],
+    [currentPlayer?.id, activeEffects], // Re-check when effects change
   );
 
   // Check if radar is jammed
   const radarIsJammed = useMemo(
     () =>
-      currentPlayer ? isRadarJammed(currentPlayer.id, allGameEffects) : false,
-    [currentPlayer?.id, allGameEffects],
+      currentPlayer ? isRadarJammed(currentPlayer.id, activeEffects) : false,
+    [currentPlayer?.id, activeEffects],
   );
 
   // Alerte de proximité pour la proie
@@ -496,7 +495,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
           return !isPreyInvisibleForHunter(
             currentPlayer.id,
             p.id,
-            allGameEffects,
+            activeEffects,
           );
         }
         return true;
@@ -514,7 +513,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       });
 
     // BUGFIX: Create separate markers for decoys/clones
-    const decoyPlayers = allGameEffects
+    const decoyPlayers = activeEffects
       .filter(
         (effect) =>
           (effect.trapType === "decoy" && effect.data?.decoyPosition) ||
@@ -536,7 +535,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       .filter((p): p is NonNullable<typeof p> => p !== null);
 
     return [...regularPlayers, ...decoyPlayers];
-  }, [players, currentPlayer?.id, isHunter, allGameEffects]);
+  }, [players, currentPlayer?.id, isHunter, activeEffects]);
 
   const mapTraps = useMemo(
     () =>
@@ -786,7 +785,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                           onSelectTrap={handlePlaceTrap}
                           activeCooldowns={trapCooldowns}
                           canPlaceTraps={
-                            game?.traps_enabled !== false as boolean &&
+                            game?.traps_enabled !== (false as boolean) &&
                             !isSpectator &&
                             (!!selectedTrapLocation || !!geo.latitude)
                           }
@@ -945,7 +944,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                 onSelectTrap={handlePlaceTrap}
                 activeCooldowns={trapCooldowns}
                 canPlaceTraps={
-                  game?.traps_enabled !== false as boolean &&
+                  game?.traps_enabled !== (false as boolean) &&
                   !isSpectator &&
                   (!!selectedTrapLocation || !!geo.latitude)
                 }
