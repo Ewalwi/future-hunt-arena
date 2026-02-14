@@ -954,6 +954,17 @@ export const useMultiplayer = () => {
     };
   }, [game?.status, game?.id, finishGame]);
 
+  // Add a timer to clean up locally expired effects from activeEffects state
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      setActiveEffects(prevEffects =>
+        prevEffects.filter(effect => effect.expiresAt.getTime() > Date.now())
+      );
+    }, 1000); // Run every second
+
+    return () => clearInterval(intervalId);
+  }, []); // Empty dependency array means this runs once on mount and cleans up on unmount
+
   return {
     // State
     game,

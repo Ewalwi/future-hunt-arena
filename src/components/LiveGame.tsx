@@ -711,7 +711,9 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                   <div className="text-xs font-display text-secondary tracking-wide mb-2">
                     EFFETS ACTIFS
                   </div>
-                  {activeEffects.map((effect, index) => {
+                  {activeEffects
+                    .filter(effect => effect.expiresAt.getTime() > Date.now()) // Filter out locally expired effects
+                    .map((effect, index) => {
                     const timeLeft = Math.ceil(
                       (effect.expiresAt.getTime() - Date.now()) / 1000,
                     );
@@ -729,7 +731,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                             {getTrapName(effect.trapType)}
                           </div>
                           <div className="text-xs text-muted-foreground">
-                            {timeLeft}s restant
+                            {Math.max(0, timeLeft)}s restant
                           </div>
                         </div>
                       </div>
