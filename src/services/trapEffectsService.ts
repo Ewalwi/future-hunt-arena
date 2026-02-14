@@ -170,6 +170,111 @@ export const applyTrapEffect = async (
 };
 
 /**
+ * Apply trap effect to ALL hunters immediately (new logic - no zones)
+ * When prey places a trap, it affects ALL hunters instantly
+ */
+export const applyTrapEffectToAllHunters = async (
+  trapType: TrapEffect,
+  preyId: string,
+  trapId: string,
+  gameId: string,
+  durationMinutes: number,
+  trapPosition: { lat: number; lng: number },
+): Promise<boolean> => {
+  try {
+    // Récupérer tous les chasseurs vivants
+    const { data: hunters, error: huntersError } = await supabase
+      .from("game_players")
+      .select("id")
+      .eq("game_id", gameId)
+      .eq("role", "hunter")
+      .eq("status", "alive");
+
+    if (huntersError || !hunters || hunters.length === 0) {
+      console.log("ℹ️ No hunters in game, trap placed but no effects applied");
+      return true; // Pas d'erreur, juste pas de cibles
+    }
+
+    console.log(`🎯 Applying ${trapType} to ${hunters.length} hunters`);
+
+    const expiresAt = new Date(Date.now() + durationMinutes * 60 * 1000);
+    let effectData: any = {};
+
+    // Déterminer les données de l'effet selon le type
+    switch (trapType) {
+      case "invisibility":
+        effectData = { targetPlayerId: preyId };
+        console.log(
+          `👻 Invisibility trap: prey ${preyId.substring(0, 8)} is now invisible`,
+        );
+        break;
+
+      case "fake_position": {
+        const fakePos = generateFakePosition(
+          trapPosition.lat,
+          trapPosition.lng,
+        );
+        effectData = { targetPlayerId: preyId, fakePosition: fakePos };
+        console.log(
+          `📍 Fake position trap: hunters will see prey at fake location`,
+        );
+        break;
+      }
+
+      case "decoy": {
+        const decoyPos = generateFakePosition(
+          trapPosition.lat,
+          trapPosition.lng,
+        );
+        effectData = { targetPlayerId: preyId, decoyPosition: decoyPos };
+        console.log(`🎯 Decoy trap: hunters will see a clone of the prey`);
+        break;
+      }
+
+      case "radar_jam":
+        effectData = { radarJammed: true };
+        console.log(`📡 Radar jam trap: hunters cannot see prey on radar`);
+        break;
+
+      case "speed_boost":
+        effectData = { speedMultiplier: 2 };
+        console.log(`⚡ Speed boost trap: prey gets 2x speed`);
+        break;
+    }
+
+    // Créer un effet pour chaque chasseur
+    const effects = hunters.map((hunter) => ({
+      game_id: gameId,
+      player_id: hunter.id,
+      trap_id: trapId,
+      trap_type: trapType,
+      effect_data: effectData,
+      expires_at: expiresAt.toISOString(),
+    }));
+
+    const { error: insertError } = await supabase
+      .from("trap_effects")
+      .insert(effects);
+
+    if (insertError) {
+      console.error("❌ Error inserting trap effects:", insertError);
+      return false;
+    }
+
+    console.log(`✅ Trap effect applied to all hunters:`, {
+      trapType,
+      hunters: hunters.length,
+      duration: durationMinutes,
+    });
+
+    return true;
+  } catch (error) {
+    console.error("❌ Error applying trap effect to hunters:", error);
+    return false;
+  }
+};
+
+/**
  * Get active effects for a player (from a pre-fetched list, synchronous)
  */
 export const getActiveEffects = (

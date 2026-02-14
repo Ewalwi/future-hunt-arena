@@ -39,6 +39,7 @@ import {
 } from "@/services/realtimeSyncService";
 import {
   ActiveTrapEffect,
+  applyTrapEffectToAllHunters,
   getActiveEffectsForGame,
 } from "@/services/trapEffectsService";
 import { RealtimeChannel } from "@supabase/supabase-js";
@@ -663,18 +664,41 @@ export const useMultiplayer = () => {
     try {
       const expiresAt = new Date(Date.now() + durationMinutes * 60 * 1000);
 
-      const { error } = await supabase.from("traps").insert({
-        game_id: game.id,
-        player_id: currentPlayer.id,
-        trap_type: trapType,
-        latitude,
-        longitude,
-        radius_meters: 50,
-        expires_at: expiresAt.toISOString(),
-      });
+      // 1️⃣ Create the trap
+      const { data: trapData, error } = await supabase
+        .from("traps")
+        .insert({
+          game_id: game.id,
+          player_id: currentPlayer.id,
+          trap_type: trapType,
+          latitude,
+          longitude,
+          radius_meters: 50,
+          expires_at: expiresAt.toISOString(),
+        })
+        .select()
+        .single();
 
       if (error) throw error;
 
+      // 2️⃣ Apply effect immediately to all hunters
+      console.log(
+        `🎯 Immediately applying ${trapType} effect to all hunters...`,
+      );
+      const effectApplied = await applyTrapEffectToAllHunters(
+        trapType,
+        currentPlayer.id,
+        trapData.id,
+        game.id,
+        durationMinutes,
+        { lat: latitude, lng: longitude },
+      );
+
+      if (!effectApplied) {
+        console.warn("⚠️ Effect application failed, but trap still created");
+      }
+
+      // 3️⃣ Log event
       await supabase.from("game_events").insert({
         game_id: game.id,
         event_type: "trap_placed",
@@ -682,7 +706,7 @@ export const useMultiplayer = () => {
         player_id: currentPlayer.id,
       });
 
-      console.log("Trap placed:", trapType);
+      console.log("✅ Trap placed and effect applied:", trapType);
       return true;
     } catch (err: any) {
       console.error("Error placing trap:", err);
@@ -821,15 +845,12 @@ export const useMultiplayer = () => {
         setTraps((prev) => [...prev, trap]);
       },
       onTrapTriggered: (trap) => {
-        console.log("🔔 Trap triggered event received:", {
+        console.log("🔔 Trap triggered (realtime update):", {
           trapId: trap.id.substring(0, 8),
           trapType: trap.trap_type,
-          triggeredBy: trap.triggered_by?.substring(0, 8),
         });
-        // Update local state to reflect triggered status
+        // Just update local state - effects already applied at trap creation
         setTraps((prev) => prev.map((t) => (t.id === trap.id ? trap : t)));
-        // Note: applyTrapEffect is already called in checkTrapTriggers on the hunter's device
-        // This callback just updates local state and listening clients
       },
       onEvent: (event) => {
         setEvents((prev) => {

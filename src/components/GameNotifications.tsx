@@ -53,7 +53,7 @@ const GameNotifications = ({
   onDismiss,
 }: GameNotificationsProps) => {
   return (
-    <div className="fixed top-4 right-4 z-50 space-y-2 max-w-sm">
+    <div className="fixed top-4 left-4 right-4 md:left-auto md:right-4 z-50 space-y-2 max-w-xs sm:max-w-sm">
       <AnimatePresence mode="popLayout">
         {notifications.map((notification) => {
           const config = getNotificationConfig(notification.type);
@@ -115,7 +115,7 @@ export const useGameNotifications = () => {
   const addNotification = (
     type: GameNotification["type"],
     title: string,
-    message: string
+    message: string,
   ) => {
     // deduplicate: don't add if same title+message exists in the last 5s
     const now = Date.now();
@@ -124,7 +124,7 @@ export const useGameNotifications = () => {
         (n) =>
           n.title === title &&
           n.message === message &&
-          now - n.timestamp.getTime() < 5000
+          now - n.timestamp.getTime() < 5000,
       );
       if (recentSame) return prev;
       const id = crypto.randomUUID();
