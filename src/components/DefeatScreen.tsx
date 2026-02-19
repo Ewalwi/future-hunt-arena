@@ -6,7 +6,8 @@ import { useEffect } from "react";
 import { Button } from "./ui/button";
 
 interface DefeatScreenProps {
-  winnerName: string;
+  winnerLabel: string;
+  winnerColor?: string | null;
   onBackToMenu: () => void;
   onReplay?: () => void;
   stats?: GameStats;
@@ -14,7 +15,8 @@ interface DefeatScreenProps {
 }
 
 const DefeatScreen = ({
-  winnerName,
+  winnerLabel,
+  winnerColor,
   onBackToMenu,
   onReplay,
   stats,
@@ -64,8 +66,17 @@ const DefeatScreen = ({
           DÉFAITE
         </h1>
         <p className="font-mono text-xs sm:text-sm md:text-lg text-muted-foreground mt-2">
-          Le vainqueur est{" "}
-          <span className="text-primary neon-text">{winnerName}</span>
+          {winnerColor ? (
+            <>
+              Le vainqueur est l'équipe{" "}
+              <span className="text-primary neon-text">{winnerLabel}</span>
+            </>
+          ) : (
+            <>
+              Le vainqueur est{" "}
+              <span className="text-primary neon-text">{winnerLabel}</span>
+            </>
+          )}
         </p>
         <p className="text-xs sm:text-sm text-muted-foreground mt-1">
           Analysez votre performance et préparez votre revanche.

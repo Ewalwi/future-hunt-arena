@@ -469,16 +469,54 @@ export const useMultiplayer = () => {
         if (gameError) throw gameError;
 
         if (winnerId) {
-          await supabase
+          // Check if winner belongs to a team; if so mark whole team as winners
+          const { data: winnerPlayerData, error: wpErr } = await supabase
             .from("game_players")
-            .update({ status: "winner" })
-            .eq("id", winnerId);
+            .select("team_id")
+            .eq("id", winnerId)
+            .single();
 
-          await supabase
-            .from("game_players")
-            .update({ status: "eliminated" })
-            .neq("id", winnerId)
-            .eq("game_id", game.id);
+          if (wpErr) {
+            console.warn("Could not fetch winner player team_id:", wpErr);
+            // Fallback to marking only the individual winner
+            await supabase
+              .from("game_players")
+              .update({ status: "winner" })
+              .eq("id", winnerId);
+            await supabase
+              .from("game_players")
+              .update({ status: "eliminated" })
+              .neq("id", winnerId)
+              .eq("game_id", game.id);
+          } else {
+            const winnerTeamId = (winnerPlayerData as any)?.team_id;
+            if (winnerTeamId) {
+              // Mark entire team as winners
+              await supabase
+                .from("game_players")
+                .update({ status: "winner" })
+                .eq("team_id", winnerTeamId)
+                .eq("game_id", game.id);
+
+              // Mark remaining players (not in the team) as eliminated
+              await supabase
+                .from("game_players")
+                .update({ status: "eliminated" })
+                .neq("team_id", winnerTeamId)
+                .eq("game_id", game.id);
+            } else {
+              // No team -> individual winner
+              await supabase
+                .from("game_players")
+                .update({ status: "winner" })
+                .eq("id", winnerId);
+              await supabase
+                .from("game_players")
+                .update({ status: "eliminated" })
+                .neq("id", winnerId)
+                .eq("game_id", game.id);
+            }
+          }
         } else {
           await supabase
             .from("game_players")
@@ -527,28 +565,16 @@ export const useMultiplayer = () => {
           .update({ status: "eliminated" })
           .eq("id", preyId);
 
-        // Update hunter as winner
-        await supabase
-          .from("game_players")
-          .update({ status: "winner" })
-          .eq("id", currentPlayer.id);
-
-        // End game
-        await supabase
-          .from("games")
-          .update({
-            status: "finished",
-            winner_id: currentPlayer.id,
-          })
-          .eq("id", game.id);
-
-        // Add event
+        // Add event for capture
         await supabase.from("game_events").insert({
           game_id: game.id,
           event_type: "prey_captured",
           message: `${currentPlayer.player_name} a capturé la proie !`,
           player_id: currentPlayer.id,
         });
+
+        // Delegate finishing logic to finishGame so team-wins are handled
+        await finishGame(currentPlayer.id);
 
         console.log("Prey captured");
         return true;

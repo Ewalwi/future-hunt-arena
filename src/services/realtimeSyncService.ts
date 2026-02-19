@@ -7,6 +7,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
+import { GameMode } from "@/types/gameModes";
 import { RealtimeChannel } from "@supabase/supabase-js";
 
 export type GameStatus = "lobby" | "playing" | "finished";
@@ -18,6 +19,7 @@ export interface Game {
   code: string;
   host_id: string;
   status: GameStatus;
+  game_mode?: GameMode | null;
   duration_minutes: number;
   traps_enabled?: boolean;
   hunter_vision_radius_meters: number;

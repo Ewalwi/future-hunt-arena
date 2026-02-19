@@ -6,7 +6,8 @@ import { useEffect } from "react";
 import { Button } from "./ui/button";
 
 interface VictoryScreenProps {
-  winnerName: string;
+  winnerLabel: string;
+  winnerColor?: string | null;
   onBackToMenu: () => void;
   onReplay?: () => void;
   stats?: GameStats;
@@ -14,7 +15,8 @@ interface VictoryScreenProps {
 }
 
 const VictoryScreen = ({
-  winnerName,
+  winnerLabel,
+  winnerColor,
   onBackToMenu,
   onReplay,
   stats,
@@ -74,8 +76,18 @@ const VictoryScreen = ({
           VICTOIRE
         </h1>
         <p className="font-mono text-xs sm:text-sm md:text-lg text-muted-foreground mt-2">
-          <span className="text-primary neon-text">{winnerName}</span> a
-          remporté la partie !
+          {winnerColor ? (
+            <>
+              L'équipe{" "}
+              <span className="text-primary neon-text">{winnerLabel}</span> a
+              remporté la partie !
+            </>
+          ) : (
+            <>
+              <span className="text-primary neon-text">{winnerLabel}</span> a
+              remporté la partie !
+            </>
+          )}
         </p>
       </motion.div>
 

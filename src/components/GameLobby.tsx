@@ -1,3 +1,4 @@
+import { GameMode, GameTeam } from "@/types/gameModes";
 import { motion } from "framer-motion";
 import { Play, Settings, Share2, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react"; // Import useMemo, useState, useEffect
@@ -17,11 +18,13 @@ interface Player {
   name: string;
   role: "hunter" | "prey" | "waiting" | "spectator";
   status: "online" | "eliminated" | "winner";
+  teamId?: string | null;
 }
 
 interface GameLobbyProps {
   players: Player[];
   gameCode: string;
+  teams?: GameTeam[];
   onStartGame: () => void;
   isHost?: boolean;
   onOpenSettings: () => void;
@@ -30,19 +33,26 @@ interface GameLobbyProps {
     playerId: string,
     role: "hunter" | "prey" | "waiting" | "spectator",
   ) => Promise<boolean> | boolean;
+  gameMode?: GameMode;
 }
 
 const GameLobby = ({
   players,
   gameCode,
+  teams,
   onStartGame,
   isHost = false,
   onOpenSettings,
   currentPlayerId,
   onSetRole,
+  gameMode,
 }: GameLobbyProps) => {
   // Determine initial step
   const initialStep = useMemo(() => {
+    // If game mode uses teams, skip manual role selection
+    if (gameMode === "teaming" || gameMode === "battle_royale") {
+      return LobbyStep.GAME_CONTEXT;
+    }
     if (currentPlayerId && onSetRole) {
       const player = players.find((p) => p.id === currentPlayerId);
       if (player && player.role !== "waiting") {
@@ -51,9 +61,20 @@ const GameLobby = ({
       return LobbyStep.ROLE_SELECTION; // Player needs to select a role
     }
     return LobbyStep.FULL_LOBBY; // No current player or cannot set role, go straight to lobby
-  }, [currentPlayerId, players, onSetRole]);
+  }, [currentPlayerId, players, onSetRole, gameMode]);
 
   const [currentStep, setCurrentStep] = useState<LobbyStep>(initialStep);
+
+  // Group players by team for display
+  const grouped = useMemo(() => {
+    const map = new Map<string | null, Player[]>();
+    players.forEach((p) => {
+      const key = p.teamId ?? null;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(p);
+    });
+    return map;
+  }, [players]);
 
   // Automatic transitions
   useEffect(() => {
@@ -315,25 +336,91 @@ const GameLobby = ({
 
           {/* Players list */}
           <div className="space-y-3 mb-6">
-            {players.map((player, index) => (
-              <motion.div
-                key={player.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.1 }}
-              >
-                <PlayerCard
-                  id={player.id}
-                  name={player.name}
-                  role={player.role}
-                  status={player.status}
-                  canChangeRole={isHost || player.id === currentPlayerId}
-                  onChangeRole={(pid, newRole) =>
-                    onSetRole ? onSetRole(pid ?? player.id, newRole) : false
-                  }
-                />
-              </motion.div>
-            ))}
+            {/* Render teams as boxes */}
+            {teams && teams.length > 0
+              ? teams.map((team, tIndex) => {
+                  const teamPlayers = grouped.get(team.id) || [];
+                  return (
+                    <motion.div
+                      key={team.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: tIndex * 0.05 }}
+                      className="p-3 bg-card/10 border border-primary/20 rounded-lg"
+                    >
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className="w-4 h-4 rounded-full border-2 border-white"
+                            style={{ backgroundColor: team.team_color }}
+                          />
+                          <div>
+                            <div className="font-display text-sm text-foreground">
+                              {team.team_name}
+                            </div>
+                            <div className="text-xs text-muted-foreground font-mono">
+                              {teamPlayers.length} joueur(s)
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {team.team_type?.toUpperCase()}
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3">
+                        {teamPlayers.map((player, pIndex) => (
+                          <PlayerCard
+                            key={player.id}
+                            id={player.id}
+                            name={player.name}
+                            role={player.role}
+                            status={player.status}
+                            teamName={team.team_name}
+                            teamColor={team.team_color}
+                            canChangeRole={
+                              !(
+                                gameMode === "teaming" ||
+                                gameMode === "battle_royale"
+                              ) &&
+                              (isHost || player.id === currentPlayerId)
+                            }
+                            onChangeRole={(pid, newRole) =>
+                              onSetRole
+                                ? onSetRole(pid ?? player.id, newRole)
+                                : false
+                            }
+                          />
+                        ))}
+                      </div>
+                    </motion.div>
+                  );
+                })
+              : // Fallback: no teams defined — show players ungrouped
+                players.map((player, index) => (
+                  <motion.div
+                    key={player.id}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: index * 0.1 }}
+                  >
+                    <PlayerCard
+                      id={player.id}
+                      name={player.name}
+                      role={player.role}
+                      status={player.status}
+                      canChangeRole={
+                        !(
+                          gameMode === "teaming" || gameMode === "battle_royale"
+                        ) &&
+                        (isHost || player.id === currentPlayerId)
+                      }
+                      onChangeRole={(pid, newRole) =>
+                        onSetRole ? onSetRole(pid ?? player.id, newRole) : false
+                      }
+                    />
+                  </motion.div>
+                ))}
 
             {/* Empty slots */}
             {Array.from({

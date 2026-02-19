@@ -17,6 +17,8 @@ interface PlayerCardProps {
     playerId: string | undefined,
     role: "hunter" | "prey" | "waiting" | "spectator",
   ) => Promise<boolean> | boolean;
+  teamName?: string | null;
+  teamColor?: string | null;
 }
 
 const PlayerCard = ({
@@ -28,6 +30,8 @@ const PlayerCard = ({
   distance,
   canChangeRole = false,
   onChangeRole,
+  teamName,
+  teamColor,
 }: PlayerCardProps) => {
   const roleConfig = {
     hunter: {
@@ -122,6 +126,17 @@ const PlayerCard = ({
           <h3 className="font-display text-foreground text-sm tracking-wide">
             {name}
           </h3>
+          {teamName && (
+            <div className="flex items-center gap-2 mt-1">
+              <div
+                className="w-3 h-3 rounded-full border border-white/20"
+                style={{ backgroundColor: teamColor || "#999" }}
+              />
+              <span className="text-xs text-muted-foreground font-mono">
+                {teamName}
+              </span>
+            </div>
+          )}
           <div className="flex items-center gap-2 mt-1">
             <Icon className={`w-3 h-3 text-${config.color}`} />
             <span className={`text-xs text-${config.color} font-mono`}>
