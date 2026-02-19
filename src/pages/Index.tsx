@@ -133,19 +133,39 @@ const Index = () => {
   };
 
   const handleGameCreated = () => {
-    if (selectedMode === "teaming") {
+    if (selectedMode === "teaming" || selectedMode === "battle_royale") {
       setGameState("team_selection");
     } else {
       setGameState("lobby");
     }
   };
 
-  const handleTeamSelected = (team: {
+  const handleTeamSelected = async (team: {
     id: string;
     name: string;
     type: string;
   }) => {
-    setGameState("lobby");
+    // Pour Teaming/BR: définir automatiquement le rôle selon la team
+    if (selectedMode === "teaming" || selectedMode === "battle_royale") {
+      if (currentPlayer) {
+        // Déterminer le rôle:
+        // - Teaming: utiliser le type de la team
+        // - BR: toujours commencer comme "prey"
+        const role =
+          selectedMode === "battle_royale"
+            ? "prey"
+            : (team.type as "hunter" | "prey");
+
+        // Définir le rôle
+        await multiplayer.setPlayerRole(currentPlayer.id, role);
+
+        // Aller directement à la calibration
+        setGameState("calibrating");
+      }
+    } else {
+      // Mode classique: aller au lobby avec choix de rôle
+      setGameState("lobby");
+    }
   };
 
   useEffect(() => {
@@ -187,10 +207,10 @@ const Index = () => {
   const handleCreateGame = async () => {
     const nameToUse =
       playerName.trim() === "" ? generateRandomPlayerName() : playerName.trim();
-    const code = await createGame(nameToUse);
+    const code = await createGame(nameToUse, selectedMode ?? null);
     if (code) {
-      // If teaming mode, go to team selection; otherwise go to lobby
-      if (selectedMode === "teaming") {
+      // Si teaming ou BR, go to team selection; otherwise go to lobby
+      if (selectedMode === "teaming" || selectedMode === "battle_royale") {
         setGameState("team_selection");
       } else {
         setGameState("lobby");
@@ -213,7 +233,18 @@ const Index = () => {
     }
     const success = await joinGame(joinCode.trim(), nameToUse);
     if (success) {
-      setGameState("lobby");
+      // Déterminer le mode de jeu de la partie rejointe
+      // Attendre un peu que game soit mis à jour
+      setTimeout(() => {
+        if (
+          game &&
+          (game.game_mode === "teaming" || game.game_mode === "battle_royale")
+        ) {
+          setGameState("team_selection");
+        } else {
+          setGameState("lobby");
+        }
+      }, 100);
       toast.success("Vous avez rejoint la partie !");
       try {
         playType("valid");

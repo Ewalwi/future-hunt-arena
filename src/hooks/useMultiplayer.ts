@@ -154,7 +154,10 @@ export const useMultiplayer = () => {
   /**
    * Create a new game
    */
-  const createGame = async (playerName: string): Promise<string | null> => {
+  const createGame = async (
+    playerName: string,
+    mode: string | null = null,
+  ): Promise<string | null> => {
     setLoading(true);
     setError(null);
 
@@ -175,6 +178,7 @@ export const useMultiplayer = () => {
           status: "lobby",
           duration_minutes: 30,
           hunter_vision_radius_meters: 100,
+          game_mode: mode || "classic",
         })
         .select()
         .single();
@@ -752,6 +756,14 @@ export const useMultiplayer = () => {
         updateSessionRole(role);
       }
 
+      // Update local state immediately so UI reflects the role change
+      setPlayers((prev) =>
+        prev.map((p) => (p.id === playerId ? { ...p, role } : p)),
+      );
+      setCurrentPlayer((prev) =>
+        prev && prev.id === playerId ? { ...prev, role } : prev,
+      );
+
       console.log(" Role changed:", role);
       return true;
     } catch (err: any) {
@@ -957,8 +969,8 @@ export const useMultiplayer = () => {
   // Add a timer to clean up locally expired effects from activeEffects state
   useEffect(() => {
     const intervalId = setInterval(() => {
-      setActiveEffects(prevEffects =>
-        prevEffects.filter(effect => effect.expiresAt.getTime() > Date.now())
+      setActiveEffects((prevEffects) =>
+        prevEffects.filter((effect) => effect.expiresAt.getTime() > Date.now()),
       );
     }, 1000); // Run every second
 

@@ -34,6 +34,7 @@ export interface TeamCreateRequest {
   team_type: "hunters" | "prey";
   team_color: string;
   description?: string;
+  created_by: string;
 }
 
 export const AVAILABLE_TEAM_COLORS = [

@@ -78,6 +78,7 @@ const TeamLobby = ({
         team_type: selectedFaction,
         team_color: selectedColor,
         description: `Créée par joueur`,
+        created_by: currentPlayerId,
       });
 
       if (newTeam) {
