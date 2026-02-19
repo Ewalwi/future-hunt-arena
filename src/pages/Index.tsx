@@ -413,10 +413,10 @@ const Index = () => {
       <BackgroundMusic src={audioSrc} />{" "}
       {/* Added BackgroundMusic with dynamic src */}
       {/* Background effects */}
-      <div className="fixed inset-0 cyber-grid" />
-      <div className="fixed inset-0 bg-gradient-to-b from-background via-background/95 to-background" />
+      <div className="fixed inset-0 cyber-grid -z-10" />
+      <div className="fixed inset-0 bg-gradient-to-b from-background via-background/95 to-background -z-10" />
       {/* Animated background elements */}
-      <div className="fixed inset-0 pointer-events-none">
+      <div className="fixed inset-0 pointer-events-none -z-10">
         <motion.div
           className="absolute top-20 left-10 w-64 h-64 rounded-full bg-primary/5 blur-3xl"
           animate={{
