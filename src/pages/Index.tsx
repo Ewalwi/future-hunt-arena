@@ -6,14 +6,18 @@ import GameSettingsDialog, {
   GameSettings,
 } from "@/components/GameSettingsDialog";
 import LiveGame from "@/components/LiveGame";
+import ModeSelection from "@/components/ModeSelection";
 import NetworkIndicator from "@/components/NetworkIndicator";
+import TeamLobby from "@/components/TeamLobby";
 import GameTutorial from "@/components/tutorial/GameTutorial";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import VictoryScreen from "@/components/VictoryScreen";
+import { useGameModes } from "@/contexts/GameModesContext";
 import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import { useClickSound } from "@/hooks/useClickSound";
 import { useGameStats } from "@/hooks/useGameStats";
+import { GameMode } from "@/types/gameModes";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -90,7 +94,9 @@ const generateRandomPlayerName = () => {
 
 type GameState =
   | "menu"
+  | "mode_selection"
   | "create"
+  | "team_selection"
   | "join"
   | "lobby"
   | "calibrating"
@@ -98,6 +104,7 @@ type GameState =
 
 const Index = () => {
   const [gameState, setGameState] = useState<GameState>("menu");
+  const [selectedMode, setSelectedMode] = useState<GameMode | null>(null);
   const [showTutorial, setShowTutorial] = useState(() => {
     // Afficher le tutoriel seulement si c'est la première fois
     const hasSeenTutorial = localStorage.getItem("hasSeenTutorial");
@@ -107,6 +114,39 @@ const Index = () => {
   const [joinCode, setJoinCode] = useState("");
   const [copied, setCopied] = useState(false);
   const [audioSrc, setAudioSrc] = useState("/audio/futuristic-synthwave.mp3"); // New state for audio source
+
+  const { currentMode, setCurrentMode } = useGameModes();
+
+  const handleModeSelected = (mode: GameMode) => {
+    setSelectedMode(mode);
+    setCurrentMode(mode);
+    if (mode === "classic") {
+      // Pour le mode classique, aller directement à la création/rejoindre
+      setGameState("create");
+    } else if (mode === "teaming") {
+      // Pour le teaming, créer d'abord la partie puis aller à la sélection de team
+      setGameState("create");
+    } else if (mode === "battle_royale") {
+      // Pour le BR, créer la partie
+      setGameState("create");
+    }
+  };
+
+  const handleGameCreated = () => {
+    if (selectedMode === "teaming") {
+      setGameState("team_selection");
+    } else {
+      setGameState("lobby");
+    }
+  };
+
+  const handleTeamSelected = (team: {
+    id: string;
+    name: string;
+    type: string;
+  }) => {
+    setGameState("lobby");
+  };
 
   useEffect(() => {
     if (gameState === "menu") {
@@ -149,7 +189,12 @@ const Index = () => {
       playerName.trim() === "" ? generateRandomPlayerName() : playerName.trim();
     const code = await createGame(nameToUse);
     if (code) {
-      setGameState("lobby");
+      // If teaming mode, go to team selection; otherwise go to lobby
+      if (selectedMode === "teaming") {
+        setGameState("team_selection");
+      } else {
+        setGameState("lobby");
+      }
       toast.success(`Partie créée ! Code: ${code}`);
       try {
         playType("valid");
@@ -367,7 +412,7 @@ const Index = () => {
                 variant="neon"
                 size="lg"
                 className="w-full group ripple btn-glow scale-interact text-sm sm:text-base"
-                onClick={() => setGameState("create")}
+                onClick={() => setGameState("mode_selection")}
               >
                 <Plus className="w-4 h-4 sm:w-5 sm:h-5 mr-2 group-hover:rotate-180 transition-transform duration-300" />
                 CREER UNE PARTIE
@@ -450,6 +495,41 @@ const Index = () => {
                 </motion.div>
               ))}
             </motion.div>
+          </motion.div>
+        )}
+
+        {gameState === "mode_selection" && (
+          <motion.div
+            key="mode_selection"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="relative z-10"
+          >
+            <ModeSelection
+              onModeSelected={handleModeSelected}
+              isLoading={loading}
+            />
+          </motion.div>
+        )}
+
+        {gameState === "team_selection" && game && currentPlayer && (
+          <motion.div
+            key="team_selection"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="relative z-10"
+          >
+            <TeamLobby
+              gameCode={game.code}
+              currentPlayerId={currentPlayer.id}
+              onTeamSelected={handleTeamSelected}
+              onBack={() => {
+                handleLeaveGame();
+                setGameState("menu");
+              }}
+            />
           </motion.div>
         )}
 
