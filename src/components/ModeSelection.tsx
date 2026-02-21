@@ -116,8 +116,9 @@ const ModeSelection = ({
                       )}
                       {mode === "battle_royale" && (
                         <>
-                          <p>✓ Transformation dynamique</p>
-                          <p>✓ Retournement de situation</p>
+                          <p>✓ Chasseur initial aléatoire</p>
+                          <p>✓ Infection progressive</p>
+                          <p>✓ Chacun pour soi</p>
                         </>
                       )}
                     </div>

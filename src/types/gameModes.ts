@@ -93,10 +93,10 @@ export const GAME_MODE_DESCRIPTIONS = {
     minPlayers: 4,
   },
   battle_royale: {
-    title: "ÉLIMINATION PROGRESSIVE",
+    title: "MODE INFECTION",
     description:
-      "Tous commencent proies. Les attrapés deviennent chasseurs. Dernière proie gagne!",
-    icon: "🎢",
+      "Un chasseur aléatoire. Les proies capturées deviennent chasseurs. Dernier survivant gagne !",
+    icon: "☢️",
     duration: "20-30 min",
     minPlayers: 3,
   },

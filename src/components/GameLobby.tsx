@@ -49,18 +49,19 @@ const GameLobby = ({
 }: GameLobbyProps) => {
   // Determine initial step
   const initialStep = useMemo(() => {
-    // If game mode uses teams, skip manual role selection
+    // Teaming : les rôles sont assignés lors du TeamLobby
+    // BR : les rôles sont assignés au démarrage (aléatoire) — pas de choix en lobby
     if (gameMode === "teaming" || gameMode === "battle_royale") {
-      return LobbyStep.GAME_CONTEXT;
+      return LobbyStep.FULL_LOBBY;
     }
     if (currentPlayerId && onSetRole) {
       const player = players.find((p) => p.id === currentPlayerId);
       if (player && player.role !== "waiting") {
-        return LobbyStep.GAME_CONTEXT; // Player already has a role, skip selection
+        return LobbyStep.GAME_CONTEXT;
       }
-      return LobbyStep.ROLE_SELECTION; // Player needs to select a role
+      return LobbyStep.ROLE_SELECTION;
     }
-    return LobbyStep.FULL_LOBBY; // No current player or cannot set role, go straight to lobby
+    return LobbyStep.FULL_LOBBY;
   }, [currentPlayerId, players, onSetRole, gameMode]);
 
   const [currentStep, setCurrentStep] = useState<LobbyStep>(initialStep);
@@ -256,10 +257,15 @@ const GameLobby = ({
     );
   };
 
-  const minPlayers = 2;
+  const minPlayers = gameMode === "battle_royale" ? 3 : 2;
+
+  // En BR, tout le monde peut être "waiting" — les rôles sont tirés au sort
   const readyPlayers = useMemo(
-    () => players.filter((p) => p.role !== "waiting"),
-    [players],
+    () =>
+      gameMode === "battle_royale"
+        ? players // tous considérés prêts en BR
+        : players.filter((p) => p.role !== "waiting"),
+    [players, gameMode],
   );
   const allReady =
     players.length >= minPlayers && readyPlayers.length === players.length;
@@ -333,6 +339,20 @@ const GameLobby = ({
               </Button>
             </div>
           </div>
+
+          {/* Bandeau informatif Battle Royale */}
+          {gameMode === "battle_royale" && (
+            <div className="mb-4 px-4 py-3 rounded-lg border border-orange-500/40 bg-orange-500/10 text-sm text-orange-300 font-mono">
+              ☢️ <span className="font-bold">MODE INFECTION</span> — Un chasseur aléatoire sera désigné au démarrage. Les proies capturées deviennent chasseurs. Dernière proie survivante gagne !
+            </div>
+          )}
+
+          {/* Bandeau informatif Teaming */}
+          {gameMode === "teaming" && (
+            <div className="mb-4 px-4 py-3 rounded-lg border border-primary/40 bg-primary/10 text-sm text-primary font-mono">
+              🤝 <span className="font-bold">MODE ÉQUIPES</span> — Chasseurs vs Proies. Toutes les proies doivent être éliminées pour que les chasseurs gagnent.
+            </div>
+          )}
 
           {/* Players list */}
           <div className="space-y-3 mb-6">

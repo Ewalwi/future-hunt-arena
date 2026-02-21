@@ -102,6 +102,9 @@ type GameState =
   | "calibrating"
   | "playing";
 
+// Modes qui utilisent le TeamLobby pour la sélection d'équipe
+const TEAM_MODES: GameMode[] = ["teaming"];
+
 const Index = () => {
   const [gameState, setGameState] = useState<GameState>("menu");
   const [selectedMode, setSelectedMode] = useState<GameMode | null>(null);
@@ -121,20 +124,12 @@ const Index = () => {
   const handleModeSelected = (mode: GameMode) => {
     setSelectedMode(mode);
     setCurrentMode(mode);
-    if (mode === "classic") {
-      // Pour le mode classique, aller directement à la création/rejoindre
-      setGameState("create");
-    } else if (mode === "teaming") {
-      // Pour le teaming, créer d'abord la partie puis aller à la sélection de team
-      setGameState("create");
-    } else if (mode === "battle_royale") {
-      // Pour le BR, créer la partie
-      setGameState("create");
-    }
+    // Tous les modes passent par "create" — la navigation post-création diffère
+    setGameState("create");
   };
 
   const handleGameCreated = () => {
-    if (selectedMode === "teaming" || selectedMode === "battle_royale") {
+    if (selectedMode && TEAM_MODES.includes(selectedMode)) {
       setGameState("team_selection");
     } else {
       setGameState("lobby");
@@ -146,33 +141,18 @@ const Index = () => {
     name: string;
     type: string;
   }) => {
-    // Pour Teaming/BR: définir automatiquement le rôle selon la team
-    if (selectedMode === "teaming" || selectedMode === "battle_royale") {
-      if (currentPlayer) {
-        // Ensure player is assigned to the chosen team on the server first
-        if (game) {
-          const joined = await joinTeam(game.id, team.id, currentPlayer.id);
-          if (!joined) {
-            toast.error("Impossible de rejoindre la team.");
-            return;
-          }
+    // Mode Teaming uniquement : affecter l'équipe et le rôle
+    if (selectedMode === "teaming") {
+      if (currentPlayer && game) {
+        const joined = await joinTeam(game.id, team.id, currentPlayer.id);
+        if (!joined) {
+          toast.error("Impossible de rejoindre la team.");
+          return;
         }
-        // Déterminer le rôle:
-        // - Teaming: utiliser le type de la team
-        // - BR: toujours commencer comme "prey"
-        const role =
-          selectedMode === "battle_royale"
-            ? "prey"
-            : (team.type as "hunter" | "prey");
-
-        // Définir le rôle
-        await multiplayer.setPlayerRole(currentPlayer.id, role);
-
-        // Aller directement à la calibration
-        setGameState("calibrating");
+        await multiplayer.setPlayerRole(currentPlayer.id, team.type as "hunter" | "prey");
+        setGameState("lobby");
       }
     } else {
-      // Mode classique: aller au lobby avec choix de rôle
       setGameState("lobby");
     }
   };
@@ -218,8 +198,8 @@ const Index = () => {
       playerName.trim() === "" ? generateRandomPlayerName() : playerName.trim();
     const code = await createGame(nameToUse, selectedMode ?? null);
     if (code) {
-      // Si teaming ou BR, go to team selection; otherwise go to lobby
-      if (selectedMode === "teaming" || selectedMode === "battle_royale") {
+      // Teaming → sélection d'équipe ; BR et Classic → lobby direct
+      if (selectedMode && TEAM_MODES.includes(selectedMode)) {
         setGameState("team_selection");
       } else {
         setGameState("lobby");
@@ -240,20 +220,22 @@ const Index = () => {
       toast.error("Entrez le code de la partie");
       return;
     }
-    const success = await joinGame(joinCode.trim(), nameToUse);
-    if (success) {
-      // Déterminer le mode de jeu de la partie rejointe
-      // Attendre un peu que game soit mis à jour
-      setTimeout(() => {
-        if (
-          game &&
-          (game.game_mode === "teaming" || game.game_mode === "battle_royale")
-        ) {
-          setGameState("team_selection");
-        } else {
-          setGameState("lobby");
+    // joinGame retourne maintenant { success, gameMode } pour éviter la race condition
+    const result = await joinGame(joinCode.trim(), nameToUse);
+    if (result.success) {
+      const joinedMode = result.gameMode as GameMode | undefined;
+      // Teaming → sélection d'équipe ; BR et Classic → lobby direct
+      if (joinedMode && TEAM_MODES.includes(joinedMode)) {
+        setSelectedMode(joinedMode);
+        setCurrentMode(joinedMode);
+        setGameState("team_selection");
+      } else {
+        if (joinedMode) {
+          setSelectedMode(joinedMode);
+          setCurrentMode(joinedMode);
         }
-      }, 100);
+        setGameState("lobby");
+      }
       toast.success("Vous avez rejoint la partie !");
       try {
         playType("valid");
@@ -368,24 +350,33 @@ const Index = () => {
     if (!game.winner_id) return null;
     const winnerPlayer = players.find((p) => p.id === game.winner_id);
     if (!winnerPlayer) return null;
-    const teamId =
-      ((winnerPlayer as unknown as { team_id?: string | null }).team_id as
-        | string
-        | undefined) ?? null;
-    if (teamId) {
-      const team = teams.find((t) => t.id === teamId);
-      if (team) {
-        return {
-          label: team.team_name,
-          color: team.team_color,
-          playerRole: winnerPlayer.role,
-        };
+    const gameMode = (game as any).game_mode ?? "classic";
+    // En mode Teaming uniquement : afficher le nom de l'équipe si disponible
+    if (gameMode === "teaming") {
+      const teamId =
+        ((winnerPlayer as unknown as { team_id?: string | null }).team_id as
+          | string
+          | undefined) ?? null;
+      if (teamId) {
+        const team = teams.find((t) => t.id === teamId);
+        if (team) {
+          return {
+            label: team.team_name,
+            color: team.team_color,
+            playerRole: winnerPlayer.role,
+            isTeamWin: true,
+            teamId,
+          };
+        }
       }
     }
+    // Classic ou BR : gagnant individuel
     return {
       label: winnerPlayer.player_name,
       color: null,
       playerRole: winnerPlayer.role,
+      isTeamWin: false,
+      teamId: null,
     };
   }, [game, players, teams]);
 
@@ -797,38 +788,20 @@ const Index = () => {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.8 }}
             >
-              {winnerInfo &&
-                (winnerInfo.label === (winner?.player_name || "") ? (
-                  // individual winner
-                  winner?.id === currentPlayer?.id ? (
-                    <VictoryScreen
-                      winnerLabel={winnerInfo.label}
-                      winnerColor={winnerInfo.color}
-                      onBackToMenu={handleLeaveGame}
-                      onReplay={handleReplay}
-                      stats={gameStats.stats}
-                      playerRole={
-                        currentPlayer?.role as "hunter" | "prey" | undefined
-                      }
-                    />
-                  ) : (
-                    <DefeatScreen
-                      winnerLabel={winnerInfo.label}
-                      winnerColor={winnerInfo.color}
-                      onBackToMenu={handleLeaveGame}
-                      onReplay={handleReplay}
-                      stats={gameStats.stats}
-                      playerRole={
-                        currentPlayer?.role as "hunter" | "prey" | undefined
-                      }
-                    />
-                  )
-                ) : // team winner
-                // show VictoryScreen for players in winning team, otherwise DefeatScreen
-                currentPlayer &&
-                  ((currentPlayer as unknown as { team_id?: string | null })
-                    .team_id ?? null) ===
-                    teams.find((t) => t.team_name === winnerInfo.label)?.id ? (
+              {winnerInfo && (() => {
+                const isCurrentPlayerWinner = (() => {
+                  if (!currentPlayer) return false;
+                  if (winnerInfo.isTeamWin && winnerInfo.teamId) {
+                    // Victoire d'équipe : vérifier si le joueur courant est dans l'équipe gagnante
+                    const currentTeamId =
+                      ((currentPlayer as unknown as { team_id?: string | null }).team_id ?? null);
+                    return currentTeamId === winnerInfo.teamId;
+                  }
+                  // Victoire individuelle (classic ou BR)
+                  return winner?.id === currentPlayer.id;
+                })();
+
+                return isCurrentPlayerWinner ? (
                   <VictoryScreen
                     winnerLabel={winnerInfo.label}
                     winnerColor={winnerInfo.color}
@@ -850,7 +823,8 @@ const Index = () => {
                       currentPlayer?.role as "hunter" | "prey" | undefined
                     }
                   />
-                ))}
+                );
+              })()}
             </motion.div>
           )}
       </AnimatePresence>

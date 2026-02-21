@@ -338,19 +338,22 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     if (targetInfo.distance <= 2 && targetPlayer.status === "alive") {
       setCaptureCooldown(true);
       (async () => {
+        const gameMode = (game as any)?.game_mode ?? "classic";
         const success = await capturePrey(targetPlayer.id);
         if (success) {
+          const isBR = gameMode === "battle_royale";
           addNotificationRef.current(
             "success",
-            "Capture !",
-            "Vous avez capturé la proie",
+            isBR ? "Infection !" : "Capture !",
+            isBR
+              ? `${targetPlayer.player_name} est infecté(e) et devient chasseur !`
+              : "Vous avez capturé la proie",
           );
           feedback.trigger("capture", { volume: 0.8 });
-          // Effet visuel de particules au centre de l'écran
           createParticleEffect({
             x: window.innerWidth / 2,
             y: window.innerHeight / 2,
-            color: "#ff0044",
+            color: isBR ? "#ff6600" : "#ff0044",
             count: 30,
           });
         } else {
@@ -372,6 +375,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     capturePrey,
     captureCooldown,
     feedback,
+    game,
   ]);
 
   useEffect(() => {
@@ -980,12 +984,6 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     </div>
   );
 };
-
-function getDirectionLabel(degrees: number): string {
-  const directions = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
-  const index = Math.round(((degrees + 22.5) % 360) / 45);
-  return directions[index % 8];
-}
 
 function getTrapIcon(trapType: string): string {
   const icons: Record<string, string> = {

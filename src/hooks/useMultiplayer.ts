@@ -1,4 +1,4 @@
-﻿/* eslint-disable react-hooks/exhaustive-deps */
+/* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Multiplayer Hook - Refactored
@@ -234,12 +234,13 @@ export const useMultiplayer = () => {
   };
 
   /**
-   * Join an existing game
+   * Join an existing game — returns the game data so callers can read the mode
+   * without relying on React state being synchronously updated.
    */
   const joinGame = async (
     code: string,
     playerName: string,
-  ): Promise<boolean> => {
+  ): Promise<{ success: boolean; gameMode?: string }> => {
     setLoading(true);
     setError(null);
 
@@ -255,7 +256,7 @@ export const useMultiplayer = () => {
       if (gameError) throw gameError;
       if (!gameData) {
         setError("Partie non trouvée ou déjà commencée");
-        return false;
+        return { success: false };
       }
 
       // Check if already in game
@@ -283,7 +284,7 @@ export const useMultiplayer = () => {
         });
 
         console.log("Rejoined game:", code);
-        return true;
+        return { success: true, gameMode: (gameData as any).game_mode };
       }
 
       // Join as new player
@@ -323,11 +324,11 @@ export const useMultiplayer = () => {
       heartbeatCleanupRef.current = startSessionHeartbeat();
 
       console.log("Joined game:", code);
-      return true;
+      return { success: true, gameMode: (gameData as any).game_mode };
     } catch (err: any) {
       console.error("Error joining game:", err);
       setError(err.message || String(err));
-      return false;
+      return { success: false };
     } finally {
       setLoading(false);
     }
@@ -335,6 +336,10 @@ export const useMultiplayer = () => {
 
   /**
    * Start the game (host only)
+   * Handles three modes:
+   *  - classic      : une proie (déjà choisie ou aléatoire), tous les autres chasseurs
+   *  - teaming      : rôles déjà assignés lors du TeamLobby, on les conserve
+   *  - battle_royale: un chasseur aléatoire, tous les autres proies (mode infection)
    */
   const startGame = async (settings: GameSettings): Promise<boolean> => {
     if (!game || game.host_id !== sessionId) {
@@ -343,7 +348,7 @@ export const useMultiplayer = () => {
     }
 
     try {
-      console.log("Starting game with settings:", settings);
+      console.log("Starting game with settings:", settings, "mode:", (game as any).game_mode);
 
       // Get all players
       const { data: allPlayers, error: playersError } = await supabase
@@ -357,30 +362,69 @@ export const useMultiplayer = () => {
         return false;
       }
 
-      // Determine prey (preferring already selected, else random)
-      let preyPlayer = allPlayers.find((p: any) => p.role === "prey");
-      if (!preyPlayer) {
-        preyPlayer = allPlayers[Math.floor(Math.random() * allPlayers.length)];
+      const gameMode = (game as any).game_mode ?? "classic";
+
+      if (gameMode === "teaming") {
+        // Les rôles ont déjà été définis lors du TeamLobby — on les respecte.
+        const hasHunter = allPlayers.some((p: any) => p.role === "hunter");
+        const hasPrey = allPlayers.some((p: any) => p.role === "prey");
+        if (!hasHunter || !hasPrey) {
+          setError("Il faut au moins un chasseur et une proie pour démarrer");
+          return false;
+        }
+        console.log("Teaming mode: rôles pré-assignés conservés");
+      } else if (gameMode === "battle_royale") {
+        // Mode infection : un chasseur aléatoire, tout le monde commence proie.
+        const randomIndex = Math.floor(Math.random() * allPlayers.length);
+        const firstHunter = allPlayers[randomIndex];
+
+        // 1. Tout le monde → prey
+        const { error: preyErr } = await supabase
+          .from("game_players")
+          .update({ role: "prey" })
+          .eq("game_id", game.id);
+        if (preyErr) throw preyErr;
+
+        // 2. Le chasseur initial → hunter
+        const { error: hunterErr } = await supabase
+          .from("game_players")
+          .update({
+            role: "hunter",
+            hunter_since: new Date().toISOString(),
+          } as any)
+          .eq("id", firstHunter.id);
+        if (hunterErr) throw hunterErr;
+
+        console.log(`BR: ${firstHunter.player_name} est le premier chasseur (infection)`);
+
+        await supabase.from("game_events").insert({
+          game_id: game.id,
+          event_type: "role_changed",
+          message: `☣️ ${firstHunter.player_name} est le premier chasseur ! L'infection commence…`,
+          player_id: firstHunter.id,
+        });
+      } else {
+        // Mode Classic : une proie, tous les autres chasseurs.
+        let preyPlayer = allPlayers.find((p: any) => p.role === "prey");
+        if (!preyPlayer) {
+          preyPlayer = allPlayers[Math.floor(Math.random() * allPlayers.length)];
+        }
+
+        const { error: preyError } = await supabase
+          .from("game_players")
+          .update({ role: "prey" })
+          .eq("id", preyPlayer.id);
+        if (preyError) throw preyError;
+
+        const { error: huntersError } = await supabase
+          .from("game_players")
+          .update({ role: "hunter" })
+          .eq("game_id", game.id)
+          .neq("id", preyPlayer.id);
+        if (huntersError) throw huntersError;
       }
 
-      // Update prey role
-      const { error: preyError } = await supabase
-        .from("game_players")
-        .update({ role: "prey" })
-        .eq("id", preyPlayer.id);
-
-      if (preyError) throw preyError;
-
-      // Update all other players to hunters
-      const { error: huntersError } = await supabase
-        .from("game_players")
-        .update({ role: "hunter" })
-        .eq("game_id", game.id)
-        .neq("id", preyPlayer.id);
-
-      if (huntersError) throw huntersError;
-
-      // Start timer and update game
+      // Start timer
       const timerResult = await startGameTimer(game.id, settings.gameDuration);
       if (!timerResult.success) {
         throw new Error(timerResult.error || "Failed to start timer");
@@ -404,9 +448,7 @@ export const useMultiplayer = () => {
         message: "La chasse commence !",
       });
 
-      // Update session status
       updateSessionStatus("playing");
-
       console.log("Game started successfully");
       return true;
     } catch (err: any) {
@@ -443,9 +485,7 @@ export const useMultiplayer = () => {
       setTimerState(null);
       setActiveEffects([]);
 
-      // Clear session
       clearGameSession();
-
       console.log("Left game");
     } catch (err: any) {
       console.error("Error leaving game:", err);
@@ -455,6 +495,8 @@ export const useMultiplayer = () => {
 
   /**
    * Finish game
+   * En mode teaming : marque toute l'équipe gagnante.
+   * En mode classic / BR : gagnant individuel.
    */
   const finishGame = useCallback(
     async (winnerId: string | null): Promise<boolean> => {
@@ -469,43 +511,31 @@ export const useMultiplayer = () => {
         if (gameError) throw gameError;
 
         if (winnerId) {
-          // Check if winner belongs to a team; if so mark whole team as winners
-          const { data: winnerPlayerData, error: wpErr } = await supabase
-            .from("game_players")
-            .select("team_id")
-            .eq("id", winnerId)
-            .single();
+          const gameMode = (game as any).game_mode ?? "classic";
 
-          if (wpErr) {
-            console.warn("Could not fetch winner player team_id:", wpErr);
-            // Fallback to marking only the individual winner
-            await supabase
+          if (gameMode === "teaming") {
+            // Chercher l'équipe du gagnant
+            const { data: winnerPlayerData } = await supabase
               .from("game_players")
-              .update({ status: "winner" })
-              .eq("id", winnerId);
-            await supabase
-              .from("game_players")
-              .update({ status: "eliminated" })
-              .neq("id", winnerId)
-              .eq("game_id", game.id);
-          } else {
+              .select("team_id")
+              .eq("id", winnerId)
+              .single();
+
             const winnerTeamId = (winnerPlayerData as any)?.team_id;
             if (winnerTeamId) {
-              // Mark entire team as winners
               await supabase
                 .from("game_players")
                 .update({ status: "winner" })
                 .eq("team_id", winnerTeamId)
                 .eq("game_id", game.id);
 
-              // Mark remaining players (not in the team) as eliminated
               await supabase
                 .from("game_players")
                 .update({ status: "eliminated" })
                 .neq("team_id", winnerTeamId)
                 .eq("game_id", game.id);
             } else {
-              // No team -> individual winner
+              // Pas d'équipe → gagnant individuel
               await supabase
                 .from("game_players")
                 .update({ status: "winner" })
@@ -516,6 +546,17 @@ export const useMultiplayer = () => {
                 .neq("id", winnerId)
                 .eq("game_id", game.id);
             }
+          } else {
+            // Classic ou BR : gagnant individuel
+            await supabase
+              .from("game_players")
+              .update({ status: "winner" })
+              .eq("id", winnerId);
+            await supabase
+              .from("game_players")
+              .update({ status: "eliminated" })
+              .neq("id", winnerId)
+              .eq("game_id", game.id);
           }
         } else {
           await supabase
@@ -531,9 +572,7 @@ export const useMultiplayer = () => {
           message: winnerId ? "Partie terminée !" : "Temps écoulé",
         });
 
-        // Update session status
         updateSessionStatus("finished");
-
         console.log("Game finished");
         return true;
       } catch (err: any) {
@@ -542,7 +581,7 @@ export const useMultiplayer = () => {
         return false;
       }
     },
-    [game?.id],
+    [game?.id, (game as any)?.game_mode],
   );
 
   // ============================================
@@ -551,6 +590,11 @@ export const useMultiplayer = () => {
 
   /**
    * Capture prey (hunter only)
+   *
+   * - Classic   : la partie se termine, le chasseur gagne.
+   * - Teaming   : si toutes les proies sont éliminées → fin de partie.
+   * - Battle Royale (infection) : la proie devient chasseur.
+   *   Si c'est la dernière proie → la partie se termine.
    */
   const capturePrey = useCallback(
     async (preyId: string): Promise<boolean> => {
@@ -558,25 +602,128 @@ export const useMultiplayer = () => {
         return false;
       }
 
+      const gameMode = (game as any).game_mode ?? "classic";
+
       try {
-        // Update prey status
-        await supabase
-          .from("game_players")
-          .update({ status: "eliminated" })
-          .eq("id", preyId);
+        if (gameMode === "battle_royale") {
+          // --- MODE INFECTION ---
+          // Récupérer l'état actuel de tous les joueurs
+          const { data: allPlayers, error: fetchErr } = await supabase
+            .from("game_players")
+            .select()
+            .eq("game_id", game.id);
 
-        // Add event for capture
-        await supabase.from("game_events").insert({
-          game_id: game.id,
-          event_type: "prey_captured",
-          message: `${currentPlayer.player_name} a capturé la proie !`,
-          player_id: currentPlayer.id,
-        });
+          if (fetchErr) throw fetchErr;
 
-        // Delegate finishing logic to finishGame so team-wins are handled
-        await finishGame(currentPlayer.id);
+          const livePrey = (allPlayers ?? []).filter(
+            (p: any) => p.role === "prey" && p.status === "alive" && p.id !== preyId,
+          );
 
-        console.log("Prey captured");
+          const capturedPlayer = (allPlayers ?? []).find(
+            (p: any) => p.id === preyId,
+          );
+          const capturedName = capturedPlayer?.player_name ?? "Un joueur";
+
+          if (livePrey.length === 0) {
+            // Dernière proie capturée → fin de partie, les chasseurs gagnent.
+            // Le gagnant "symbolique" est le premier chasseur (hunter_since le plus ancien).
+            const hunters = (allPlayers ?? []).filter(
+              (p: any) => p.role === "hunter" && p.status === "alive",
+            );
+            const firstHunter = hunters.sort(
+              (a: any, b: any) =>
+                new Date(a.hunter_since ?? 0).getTime() -
+                new Date(b.hunter_since ?? 0).getTime(),
+            )[0];
+
+            // Transformer d'abord la dernière proie en chasseur (pour cohérence DB)
+            await supabase
+              .from("game_players")
+              .update({
+                role: "hunter",
+                hunter_since: new Date().toISOString(),
+                captured_at: new Date().toISOString(),
+                br_elimination_order: hunters.length + 1,
+              } as any)
+              .eq("id", preyId);
+
+            await supabase.from("game_events").insert({
+              game_id: game.id,
+              event_type: "prey_captured",
+              message: `☣️ ${capturedName} a été infecté(e) ! Plus aucune proie — les chasseurs gagnent !`,
+              player_id: currentPlayer.id,
+            });
+
+            await finishGame(firstHunter?.id ?? currentPlayer.id);
+          } else {
+            // Il reste des proies → transformer la proie capturée en chasseur
+            const eliminationOrder = (allPlayers ?? []).filter(
+              (p: any) => p.role === "hunter" && p.status === "alive",
+            ).length + 1;
+
+            await supabase
+              .from("game_players")
+              .update({
+                role: "hunter",
+                hunter_since: new Date().toISOString(),
+                captured_at: new Date().toISOString(),
+                br_elimination_order: eliminationOrder,
+              } as any)
+              .eq("id", preyId);
+
+            await supabase.from("game_events").insert({
+              game_id: game.id,
+              event_type: "prey_captured",
+              message: `☣️ ${capturedName} a été infecté(e) et devient chasseur ! ${livePrey.length} proie(s) restante(s).`,
+              player_id: currentPlayer.id,
+            });
+          }
+        } else if (gameMode === "teaming") {
+          // --- MODE TEAMING ---
+          // Éliminer la proie capturée
+          await supabase
+            .from("game_players")
+            .update({ status: "eliminated" })
+            .eq("id", preyId);
+
+          await supabase.from("game_events").insert({
+            game_id: game.id,
+            event_type: "prey_captured",
+            message: `${currentPlayer.player_name} a capturé une proie !`,
+            player_id: currentPlayer.id,
+          });
+
+          // Vérifier s'il reste des proies vivantes
+          const { data: remainingPrey } = await supabase
+            .from("game_players")
+            .select("id")
+            .eq("game_id", game.id)
+            .eq("role", "prey")
+            .eq("status", "alive")
+            .neq("id", preyId);
+
+          if (!remainingPrey || remainingPrey.length === 0) {
+            // Toutes les proies éliminées → les chasseurs gagnent
+            await finishGame(currentPlayer.id);
+          }
+        } else {
+          // --- MODE CLASSIC ---
+          await supabase
+            .from("game_players")
+            .update({ status: "eliminated" })
+            .eq("id", preyId);
+
+          await supabase.from("game_events").insert({
+            game_id: game.id,
+            event_type: "prey_captured",
+            message: `${currentPlayer.player_name} a capturé la proie !`,
+            player_id: currentPlayer.id,
+          });
+
+          await finishGame(currentPlayer.id);
+        }
+
+        console.log(`Prey captured (mode: ${gameMode})`);
         return true;
       } catch (err: any) {
         console.error("Error capturing prey:", err);
@@ -584,11 +731,11 @@ export const useMultiplayer = () => {
         return false;
       }
     },
-    [game, currentPlayer],
+    [game, currentPlayer, finishGame],
   );
 
   /**
-   * Eliminate the current player (e.g., for cheating or technical issues)
+   * Eliminate the current player (GPS errors, cheating, etc.)
    */
   const eliminateCurrentPlayer = useCallback(
     async (reason: string): Promise<boolean> => {
@@ -596,14 +743,14 @@ export const useMultiplayer = () => {
         return false;
       }
 
+      const gameMode = (game as any).game_mode ?? "classic";
+
       try {
-        // Update player status to eliminated
         await supabase
           .from("game_players")
           .update({ status: "eliminated" })
           .eq("id", currentPlayer.id);
 
-        // Add game event for elimination
         await supabase.from("game_events").insert({
           game_id: game.id,
           event_type: "player_eliminated",
@@ -611,20 +758,46 @@ export const useMultiplayer = () => {
           player_id: currentPlayer.id,
         });
 
-        console.log(
-          `👋 Player ${currentPlayer.player_name} eliminated. Reason: ${reason}`,
-        );
+        console.log(`👋 Player ${currentPlayer.player_name} eliminated. Reason: ${reason}`);
 
-        // If prey was eliminated, the hunter wins
         if (currentPlayer.role === "prey") {
-          const hunter = players.find(
-            (p) => p.role === "hunter" && p.status === "alive",
-          );
-          if (hunter) {
-            await finishGame(hunter.id);
+          if (gameMode === "battle_royale") {
+            // En BR, une proie éliminée hors-capture → vérifier s'il en reste
+            const { data: remainingPrey } = await supabase
+              .from("game_players")
+              .select("id")
+              .eq("game_id", game.id)
+              .eq("role", "prey")
+              .eq("status", "alive")
+              .neq("id", currentPlayer.id);
+
+            if (!remainingPrey || remainingPrey.length === 0) {
+              const hunter = players.find(
+                (p) => p.role === "hunter" && p.status === "alive",
+              );
+              await finishGame(hunter?.id ?? null);
+            }
+          } else if (gameMode === "teaming") {
+            const { data: remainingPrey } = await supabase
+              .from("game_players")
+              .select("id")
+              .eq("game_id", game.id)
+              .eq("role", "prey")
+              .eq("status", "alive")
+              .neq("id", currentPlayer.id);
+
+            if (!remainingPrey || remainingPrey.length === 0) {
+              const hunter = players.find(
+                (p) => p.role === "hunter" && p.status === "alive",
+              );
+              await finishGame(hunter?.id ?? null);
+            }
           } else {
-            // Or if no hunters left, just end it
-            await finishGame(null);
+            // Classic
+            const hunter = players.find(
+              (p) => p.role === "hunter" && p.status === "alive",
+            );
+            await finishGame(hunter?.id ?? null);
           }
         }
 
@@ -687,14 +860,13 @@ export const useMultiplayer = () => {
     durationMinutes: number = 5,
   ): Promise<boolean> => {
     if (!game || !currentPlayer || currentPlayer.role !== "prey") {
-      setError("Seule la proie peut placer des piéges");
+      setError("Seule la proie peut placer des pièges");
       return false;
     }
 
     try {
       const expiresAt = new Date(Date.now() + durationMinutes * 60 * 1000);
 
-      // 1️⃣ Create the trap
       const { data: trapData, error } = await supabase
         .from("traps")
         .insert({
@@ -711,10 +883,7 @@ export const useMultiplayer = () => {
 
       if (error) throw error;
 
-      // 2️⃣ Apply effect immediately to all hunters
-      console.log(
-        `🎯 Immediately applying ${trapType} effect to all hunters...`,
-      );
+      console.log(`🎯 Immediately applying ${trapType} effect to all hunters...`);
       const effectApplied = await applyTrapEffectToAllHunters(
         trapType,
         currentPlayer.id,
@@ -728,7 +897,6 @@ export const useMultiplayer = () => {
         console.warn("⚠️ Effect application failed, but trap still created");
       }
 
-      // 3️⃣ Log event
       await supabase.from("game_events").insert({
         game_id: game.id,
         event_type: "trap_placed",
@@ -777,12 +945,10 @@ export const useMultiplayer = () => {
         player_id: playerId,
       });
 
-      // Update session role if it's the current player
       if (playerId === currentPlayer?.id) {
         updateSessionRole(role);
       }
 
-      // Update local state immediately so UI reflects the role change
       setPlayers((prev) =>
         prev.map((p) => (p.id === playerId ? { ...p, role } : p)),
       );
@@ -790,7 +956,7 @@ export const useMultiplayer = () => {
         prev && prev.id === playerId ? { ...prev, role } : prev,
       );
 
-      console.log(" Role changed:", role);
+      console.log("Role changed:", role);
       return true;
     } catch (err: any) {
       console.error("Error changing role:", err);
@@ -805,7 +971,6 @@ export const useMultiplayer = () => {
 
   useEffect(() => {
     if (!game?.id) {
-      // Cleanup if no game
       if (realtimeChannelRef.current) {
         console.log("🔍 Cleaning up realtime (no game)");
         unsubscribeFromGame(realtimeChannelRef.current);
@@ -818,7 +983,6 @@ export const useMultiplayer = () => {
       return;
     }
 
-    // Don't re-subscribe if already subscribed to this game
     if (realtimeChannelRef.current) {
       console.log("Already subscribed to game:", game.id);
       return;
@@ -826,7 +990,6 @@ export const useMultiplayer = () => {
 
     console.log("Setting up realtime for game:", game.id);
 
-    // Fetch initial state
     getInitialGameState(game.id).then((state) => {
       if (state.game) setGame(state.game);
       if (state.players.length > 0) {
@@ -837,13 +1000,11 @@ export const useMultiplayer = () => {
       if (state.traps.length > 0) setTraps(state.traps);
       if (state.recentEvents.length > 0) setEvents(state.recentEvents);
 
-      // Also fetch active effects
       getActiveEffectsForGame(game.id).then((effects) => {
         if (effects.length > 0) setActiveEffects(effects);
       });
     });
 
-    // Setup realtime callbacks
     const callbacks: RealtimeCallbacks = {
       onGameUpdate: (updatedGame) => {
         setGame((prevGame) => {
@@ -883,20 +1044,14 @@ export const useMultiplayer = () => {
         setTraps((prev) => [...prev, trap]);
       },
       onTrapTriggered: (trap) => {
-        console.log("🔔 Trap triggered (realtime update):", {
-          trapId: trap.id.substring(0, 8),
-          trapType: trap.trap_type,
-        });
-        // Just update local state - effects already applied at trap creation
         setTraps((prev) => prev.map((t) => (t.id === trap.id ? trap : t)));
       },
       onEvent: (event) => {
         setEvents((prev) => {
           if (prev.some((e) => e.id === event.id)) return prev;
-          return [event, ...prev].slice(0, 50); // Keep last 50 events
+          return [event, ...prev].slice(0, 50);
         });
 
-        // Show notification
         if ("Notification" in window && Notification.permission === "granted") {
           try {
             new Notification("Manhunt", { body: event.message });
@@ -911,11 +1066,9 @@ export const useMultiplayer = () => {
       },
     };
 
-    // Subscribe
     const channel = subscribeToGame(game.id, callbacks);
     realtimeChannelRef.current = channel;
 
-    // Cleanup
     return () => {
       console.log("Cleaning up realtime");
       if (realtimeChannelRef.current) {
@@ -923,22 +1076,16 @@ export const useMultiplayer = () => {
         realtimeChannelRef.current = null;
       }
     };
-  }, [game?.id]); // Only re-subscribe if game ID changes
+  }, [game?.id]);
 
   // Subscribe to trap effects for the whole game
   useEffect(() => {
     if (!game?.id) return;
 
-    console.log(
-      "📡 Setting up trap effects subscription for game:",
-      game.id.substring(0, 8),
-    );
-    // Fetch initial effects
+    console.log("📡 Setting up trap effects subscription for game:", game.id.substring(0, 8));
+
     getActiveEffectsForGame(game.id).then((effects) => {
-      console.log("📦 Initial trap effects fetched:", {
-        count: effects.length,
-        effects,
-      });
+      console.log("📦 Initial trap effects fetched:", { count: effects.length });
       setActiveEffects(effects);
     });
 
@@ -964,15 +1111,13 @@ export const useMultiplayer = () => {
     };
   }, [game?.id]);
 
-  // Separate effect for timer subscription based on game status
+  // Timer subscription
   useEffect(() => {
-    // Cleanup previous timer
     if (timerUnsubscribeRef.current) {
       timerUnsubscribeRef.current();
       timerUnsubscribeRef.current = null;
     }
 
-    // Subscribe to timer if game is playing
     if (game?.status === "playing" && game?.id) {
       console.log("Starting timer subscription for game:", game.id);
       timerUnsubscribeRef.current = subscribeToGameTimer(
@@ -982,26 +1127,24 @@ export const useMultiplayer = () => {
       );
     }
 
-    // Cleanup on unmount or status change
     return () => {
       if (timerUnsubscribeRef.current) {
-        console.log("Cleaning up timer subscription");
         timerUnsubscribeRef.current();
         timerUnsubscribeRef.current = null;
       }
     };
   }, [game?.status, game?.id, finishGame]);
 
-  // Add a timer to clean up locally expired effects from activeEffects state
+  // Clean up locally expired effects every second
   useEffect(() => {
     const intervalId = setInterval(() => {
       setActiveEffects((prevEffects) =>
         prevEffects.filter((effect) => effect.expiresAt.getTime() > Date.now()),
       );
-    }, 1000); // Run every second
+    }, 1000);
 
     return () => clearInterval(intervalId);
-  }, []); // Empty dependency array means this runs once on mount and cleans up on unmount
+  }, []);
 
   return {
     // State
