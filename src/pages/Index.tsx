@@ -1,4 +1,5 @@
-﻿import BackgroundMusic from "@/components/BackgroundMusic"; // Added import
+﻿/* eslint-disable @typescript-eslint/no-explicit-any */
+import BackgroundMusic from "@/components/BackgroundMusic"; // Added import
 import CalibrationCountdown from "@/components/CalibrationCountdown";
 import DefeatScreen from "@/components/DefeatScreen";
 import GameLobby from "@/components/GameLobby";
@@ -149,7 +150,15 @@ const Index = () => {
           toast.error("Impossible de rejoindre la team.");
           return;
         }
-        await multiplayer.setPlayerRole(currentPlayer.id, team.type as "hunter" | "prey");
+        // normalize team.type (may be 'hunters'|'prey' in DB) to singular role expected by setPlayerRole
+        const normalizedRole = (() => {
+          if (!team.type) return "hunter";
+          if (team.type === "prey") return "prey";
+          if (team.type.endsWith("s")) return team.type.slice(0, -1);
+          return team.type;
+        })() as "hunter" | "prey";
+
+        await multiplayer.setPlayerRole(currentPlayer.id, normalizedRole);
         setGameState("lobby");
       }
     } else {
@@ -788,43 +797,48 @@ const Index = () => {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.8 }}
             >
-              {winnerInfo && (() => {
-                const isCurrentPlayerWinner = (() => {
-                  if (!currentPlayer) return false;
-                  if (winnerInfo.isTeamWin && winnerInfo.teamId) {
-                    // Victoire d'équipe : vérifier si le joueur courant est dans l'équipe gagnante
-                    const currentTeamId =
-                      ((currentPlayer as unknown as { team_id?: string | null }).team_id ?? null);
-                    return currentTeamId === winnerInfo.teamId;
-                  }
-                  // Victoire individuelle (classic ou BR)
-                  return winner?.id === currentPlayer.id;
-                })();
+              {winnerInfo &&
+                (() => {
+                  const isCurrentPlayerWinner = (() => {
+                    if (!currentPlayer) return false;
+                    if (winnerInfo.isTeamWin && winnerInfo.teamId) {
+                      // Victoire d'équipe : vérifier si le joueur courant est dans l'équipe gagnante
+                      const currentTeamId =
+                        (
+                          currentPlayer as unknown as {
+                            team_id?: string | null;
+                          }
+                        ).team_id ?? null;
+                      return currentTeamId === winnerInfo.teamId;
+                    }
+                    // Victoire individuelle (classic ou BR)
+                    return winner?.id === currentPlayer.id;
+                  })();
 
-                return isCurrentPlayerWinner ? (
-                  <VictoryScreen
-                    winnerLabel={winnerInfo.label}
-                    winnerColor={winnerInfo.color}
-                    onBackToMenu={handleLeaveGame}
-                    onReplay={handleReplay}
-                    stats={gameStats.stats}
-                    playerRole={
-                      currentPlayer?.role as "hunter" | "prey" | undefined
-                    }
-                  />
-                ) : (
-                  <DefeatScreen
-                    winnerLabel={winnerInfo.label}
-                    winnerColor={winnerInfo.color}
-                    onBackToMenu={handleLeaveGame}
-                    onReplay={handleReplay}
-                    stats={gameStats.stats}
-                    playerRole={
-                      currentPlayer?.role as "hunter" | "prey" | undefined
-                    }
-                  />
-                );
-              })()}
+                  return isCurrentPlayerWinner ? (
+                    <VictoryScreen
+                      winnerLabel={winnerInfo.label}
+                      winnerColor={winnerInfo.color}
+                      onBackToMenu={handleLeaveGame}
+                      onReplay={handleReplay}
+                      stats={gameStats.stats}
+                      playerRole={
+                        currentPlayer?.role as "hunter" | "prey" | undefined
+                      }
+                    />
+                  ) : (
+                    <DefeatScreen
+                      winnerLabel={winnerInfo.label}
+                      winnerColor={winnerInfo.color}
+                      onBackToMenu={handleLeaveGame}
+                      onReplay={handleReplay}
+                      stats={gameStats.stats}
+                      playerRole={
+                        currentPlayer?.role as "hunter" | "prey" | undefined
+                      }
+                    />
+                  );
+                })()}
             </motion.div>
           )}
       </AnimatePresence>

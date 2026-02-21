@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS teams (
   team_color VARCHAR(7) NOT NULL DEFAULT '#FF0000', -- hex color
   score INTEGER DEFAULT 0,
   description TEXT,
-  created_by UUID NOT NULL REFERENCES game_players(id) ON DELETE SET NULL,
+  created_by UUID REFERENCES game_players(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW(),
   
@@ -45,7 +45,7 @@ CREATE INDEX IF NOT EXISTS idx_teams_game_type ON teams(game_id, team_type);
 -- ============================================
 
 ALTER TABLE game_players ADD COLUMN IF NOT EXISTS team_id UUID REFERENCES teams(id) ON DELETE SET NULL;
-ALTER TABLE game_players ADD COLUMN IF NOT EXISTS team_type VARCHAR(20) CHECK (team_type IN ('hunters', 'prey', NULL));
+ALTER TABLE game_players ADD COLUMN IF NOT EXISTS team_type VARCHAR(20) CHECK (team_type IN ('hunters', 'prey') OR team_type IS NULL);
 ALTER TABLE game_players ADD COLUMN IF NOT EXISTS role_in_team VARCHAR(50) DEFAULT 'standard';
 
 -- BR-specific columns

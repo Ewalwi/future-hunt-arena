@@ -338,7 +338,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     if (targetInfo.distance <= 2 && targetPlayer.status === "alive") {
       setCaptureCooldown(true);
       (async () => {
-        const gameMode = (game as any)?.game_mode ?? "classic";
+        const gameMode = game?.game_mode ?? "classic";
         const success = await capturePrey(targetPlayer.id);
         if (success) {
           const isBR = gameMode === "battle_royale";
@@ -716,31 +716,31 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                     EFFETS ACTIFS
                   </div>
                   {activeEffects
-                    .filter(effect => effect.expiresAt.getTime() > Date.now()) // Filter out locally expired effects
+                    .filter((effect) => effect.expiresAt.getTime() > Date.now()) // Filter out locally expired effects
                     .map((effect, index) => {
-                    const timeLeft = Math.ceil(
-                      (effect.expiresAt.getTime() - Date.now()) / 1000,
-                    );
-                    const icon = getTrapIcon(effect.trapType);
-                    const color = getTrapColor(effect.trapType);
+                      const timeLeft = Math.ceil(
+                        (effect.expiresAt.getTime() - Date.now()) / 1000,
+                      );
+                      const icon = getTrapIcon(effect.trapType);
+                      const color = getTrapColor(effect.trapType);
 
-                    return (
-                      <div
-                        key={index}
-                        className={`flex items-center gap-2 p-2 rounded bg-${color}/10 border border-${color}/30`}
-                      >
-                        <span className="text-lg">{icon}</span>
-                        <div className="flex-1">
-                          <div className="text-xs font-mono text-foreground">
-                            {getTrapName(effect.trapType)}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {Math.max(0, timeLeft)}s restant
+                      return (
+                        <div
+                          key={index}
+                          className={`flex items-center gap-2 p-2 rounded bg-${color}/10 border border-${color}/30`}
+                        >
+                          <span className="text-lg">{icon}</span>
+                          <div className="flex-1">
+                            <div className="text-xs font-mono text-foreground">
+                              {getTrapName(effect.trapType)}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {Math.max(0, timeLeft)}s restant
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               )}
 
