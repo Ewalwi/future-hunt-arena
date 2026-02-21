@@ -141,7 +141,12 @@ export const GameModesProvider = ({ children }: { children: ReactNode }) => {
           // ignore counting failures
         }
 
-        setTeams(loadedTeams);
+        // Keep global teams list complete for lobby/live views.
+        // When a filter is applied (teamType), only return filtered data
+        // without replacing the shared context list.
+        if (!teamType) {
+          setTeams(loadedTeams);
+        }
 
         // subscribe to realtime updates for teams on this game
         try {

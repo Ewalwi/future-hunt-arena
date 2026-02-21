@@ -14,6 +14,15 @@ export interface TimerState {
   isExpired: boolean;
 }
 
+interface TimerPlayerRow {
+  id: string;
+  role: string | null;
+  status: string | null;
+  team_id: string | null;
+  hunter_since: string | null;
+}
+
+
 /**
  * Calculate remaining time for a game
  */
@@ -99,10 +108,10 @@ export const checkAndFinishExpiredGame = async (
   if (remainingSeconds > 0) return { finished: false };
 
   try {
-    // Get current game status
+    // Get current game status + mode
     const { data: game } = await supabase
       .from("games")
-      .select("status, winner_id")
+      .select("status, winner_id, game_mode")
       .eq("id", gameId)
       .single();
 
@@ -111,16 +120,40 @@ export const checkAndFinishExpiredGame = async (
       return { finished: true, winnerId: game.winner_id || undefined };
     }
 
-    // Find the prey (survivor wins)
-    const { data: preyPlayer } = await supabase
-      .from("game_players")
-      .select("id")
-      .eq("game_id", gameId)
-      .eq("role", "prey")
-      .eq("status", "alive")
-      .maybeSingle();
+    const gameMode = game?.game_mode ?? "classic";
 
-    const winnerId: string | null = preyPlayer?.id || null;
+    const { data: allPlayers, error: playersError } = await supabase
+      .from("game_players")
+      .select("id, role, status, team_id, hunter_since")
+      .eq("game_id", gameId);
+
+    if (playersError) throw playersError;
+
+    const playersRows = (allPlayers ?? []) as TimerPlayerRow[];
+    const alivePlayers = playersRows.filter((p) => p.status === "alive");
+    const alivePrey = alivePlayers.filter((p) => p.role === "prey");
+    const aliveHunters = alivePlayers.filter((p) => p.role === "hunter");
+
+    let winnerId: string | null = null;
+
+    if (gameMode === "teaming") {
+      // At timeout, surviving prey side wins (team win resolved later by winner's team_id)
+      winnerId = alivePrey[0]?.id ?? null;
+    } else if (gameMode === "battle_royale") {
+      // BR infection: last surviving prey wins; if none, first hunter wins.
+      winnerId = alivePrey[0]?.id ?? null;
+      if (!winnerId && aliveHunters.length > 0) {
+        const firstHunter = [...aliveHunters].sort(
+          (a, b) =>
+            new Date(a.hunter_since ?? 0).getTime() -
+            new Date(b.hunter_since ?? 0).getTime(),
+        )[0];
+        winnerId = firstHunter?.id ?? null;
+      }
+    } else {
+      // Classic
+      winnerId = alivePrey[0]?.id ?? null;
+    }
 
     // Update game status
     const { error: gameError } = await supabase
@@ -135,16 +168,45 @@ export const checkAndFinishExpiredGame = async (
 
     // Update player statuses
     if (winnerId) {
-      await supabase
-        .from("game_players")
-        .update({ status: "winner" })
-        .eq("id", winnerId);
+      if (gameMode === "teaming") {
+        const winner = playersRows.find((p) => p.id === winnerId);
+        const winnerTeamId = winner?.team_id ?? null;
 
-      await supabase
-        .from("game_players")
-        .update({ status: "eliminated" })
-        .neq("id", winnerId)
-        .eq("game_id", gameId);
+        if (winnerTeamId) {
+          await supabase
+            .from("game_players")
+            .update({ status: "winner" })
+            .eq("game_id", gameId)
+            .eq("team_id", winnerTeamId);
+
+          await supabase
+            .from("game_players")
+            .update({ status: "eliminated" })
+            .eq("game_id", gameId)
+            .or(`team_id.is.null,team_id.neq.${winnerTeamId}`);
+        } else {
+          await supabase
+            .from("game_players")
+            .update({ status: "winner" })
+            .eq("id", winnerId);
+          await supabase
+            .from("game_players")
+            .update({ status: "eliminated" })
+            .neq("id", winnerId)
+            .eq("game_id", gameId);
+        }
+      } else {
+        await supabase
+          .from("game_players")
+          .update({ status: "winner" })
+          .eq("id", winnerId);
+
+        await supabase
+          .from("game_players")
+          .update({ status: "eliminated" })
+          .neq("id", winnerId)
+          .eq("game_id", gameId);
+      }
     } else {
       // No winner - mark all as eliminated
       await supabase
@@ -154,18 +216,24 @@ export const checkAndFinishExpiredGame = async (
     }
 
     // Add event
+    const timeoutMessage =
+      gameMode === "teaming"
+        ? "Temps écoulé ! Les proies survivantes remportent la victoire !"
+        : gameMode === "battle_royale"
+          ? "Temps écoulé ! Dernier survivant déclaré gagnant."
+          : "Temps écoulé ! La proie a survécu et remporte la victoire !";
+
     await supabase.from("game_events").insert({
       game_id: gameId,
       player_id: winnerId,
       event_type: "game_finished",
-      message: winnerId
-        ? "Temps écoulé ! La proie a survécu et remporte la victoire !"
-        : "Temps écoulé ! Partie terminée.",
+      message: winnerId ? timeoutMessage : "Temps écoulé ! Partie terminée.",
     });
 
     console.log("⏰ Game finished by timer:", {
       gameId,
       winnerId,
+      gameMode,
       reason: "timeout",
     });
 
@@ -175,6 +243,7 @@ export const checkAndFinishExpiredGame = async (
     return { finished: false };
   }
 };
+
 
 /**
  * Subscribe to timer updates for a game

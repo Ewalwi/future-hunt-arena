@@ -356,13 +356,19 @@ export const useMultiplayer = () => {
         .select()
         .eq("game_id", game.id);
 
+      const gameMode = (game as any).game_mode ?? "classic";
+      const minimumPlayersByMode: Record<string, number> = {
+        classic: 2,
+        teaming: 4,
+        battle_royale: 3,
+      };
+      const minPlayersRequired = minimumPlayersByMode[gameMode] ?? 2;
+
       if (playersError) throw playersError;
-      if (!allPlayers || allPlayers.length < 2) {
-        setError("Au moins 2 joueurs sont requis");
+      if (!allPlayers || allPlayers.length < minPlayersRequired) {
+        setError(`Au moins ${minPlayersRequired} joueurs sont requis pour ce mode`);
         return false;
       }
-
-      const gameMode = (game as any).game_mode ?? "classic";
 
       if (gameMode === "teaming") {
         // Les rôles ont déjà été définis lors du TeamLobby — on les respecte.
@@ -532,7 +538,7 @@ export const useMultiplayer = () => {
               await supabase
                 .from("game_players")
                 .update({ status: "eliminated" })
-                .neq("team_id", winnerTeamId)
+                .or(`team_id.is.null,team_id.neq.${winnerTeamId}`)
                 .eq("game_id", game.id);
             } else {
               // Pas d'équipe → gagnant individuel
@@ -1123,7 +1129,10 @@ export const useMultiplayer = () => {
       timerUnsubscribeRef.current = subscribeToGameTimer(
         game.id,
         (state) => setTimerState(state),
-        (winnerId) => finishGame(winnerId || null),
+        () => {
+          // Winner/game status will be synced by realtime game updates.
+          // Avoid calling finishGame again here (already handled by timer service).
+        },
       );
     }
 
@@ -1133,7 +1142,7 @@ export const useMultiplayer = () => {
         timerUnsubscribeRef.current = null;
       }
     };
-  }, [game?.status, game?.id, finishGame]);
+  }, [game?.status, game?.id]);
 
   // Clean up locally expired effects every second
   useEffect(() => {

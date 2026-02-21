@@ -342,17 +342,27 @@ const Index = () => {
     return players.find((p) => p.id === game.winner_id);
   }, [game?.status, game?.winner_id, players]);
 
-  // If the game uses teams, ensure teams are loaded for the current game
+  // If the game uses teams, ensure teams are loaded for the current game.
+  // Also auto-reload when players reference team_ids missing from the local teams cache.
   useEffect(() => {
     if (!game) return;
     if (game.game_mode === "teaming" || game.game_mode === "battle_royale") {
-      if (!teams || teams.length === 0) {
+      const hasMissingTeamReference = players.some((p) => {
+        const playerTeamId =
+          ((p as unknown as { team_id?: string | null }).team_id as
+            | string
+            | null) ?? null;
+        if (!playerTeamId) return false;
+        return !teams.some((t) => t.id === playerTeamId);
+      });
+
+      if (!teams || teams.length === 0 || hasMissingTeamReference) {
         loadTeamsForGame(game.id).catch((e) => {
           console.error("Failed to load teams:", e);
         });
       }
     }
-  }, [game, teams, loadTeamsForGame]);
+  }, [game, teams, players, loadTeamsForGame]);
 
   const winnerInfo = useMemo(() => {
     if (!game || game.status !== "finished") return null;

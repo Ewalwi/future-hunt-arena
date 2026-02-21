@@ -257,7 +257,7 @@ const GameLobby = ({
     );
   };
 
-  const minPlayers = gameMode === "battle_royale" ? 3 : 2;
+  const minPlayers = gameMode === "teaming" ? 4 : gameMode === "battle_royale" ? 3 : 2;
 
   // En BR, tout le monde peut être "waiting" — les rôles sont tirés au sort
   const readyPlayers = useMemo(
@@ -267,8 +267,13 @@ const GameLobby = ({
         : players.filter((p) => p.role !== "waiting"),
     [players, gameMode],
   );
+  const hasHunters = players.some((p) => p.role === "hunter");
+  const hasPreys = players.some((p) => p.role === "prey");
+  const teamModeReady = gameMode !== "teaming" || (hasHunters && hasPreys);
   const allReady =
-    players.length >= minPlayers && readyPlayers.length === players.length;
+    players.length >= minPlayers &&
+    readyPlayers.length === players.length &&
+    teamModeReady;
   const canStart = allReady;
 
   const handleShare = () => {
@@ -287,12 +292,15 @@ const GameLobby = ({
     if (players.length < minPlayers) {
       return `${minPlayers - players.length} JOUEUR(S) REQUIS`;
     }
+    if (gameMode === "teaming" && !teamModeReady) {
+      return "ÉQUIPES INCOMPLÈTES";
+    }
     if (!allReady) {
       const playersWaiting = players.length - readyPlayers.length;
       return `${playersWaiting} JOUEUR(S) EN ATTENTE`;
     }
     return "LANCER LA CHASSE";
-  }, [players.length, minPlayers, allReady, readyPlayers.length]);
+  }, [players.length, minPlayers, allReady, readyPlayers.length, gameMode, teamModeReady]);
 
   return (
     <motion.div
@@ -441,6 +449,45 @@ const GameLobby = ({
                     />
                   </motion.div>
                 ))}
+
+            {/* Players without a known team (cache not loaded yet or unassigned) */}
+            {teams && teams.length > 0 && (grouped.get(null) || []).length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="p-3 bg-card/10 border border-orange-500/30 rounded-lg"
+              >
+                <div className="text-xs text-orange-300 font-mono mb-3">
+                  JOUEURS SANS ÉQUIPE / ÉQUIPE NON CHARGÉE
+                </div>
+                <div className="grid gap-3">
+                  {(grouped.get(null) || []).map((player, index) => (
+                    <motion.div
+                      key={player.id}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: index * 0.05 }}
+                    >
+                      <PlayerCard
+                        id={player.id}
+                        name={player.name}
+                        role={player.role}
+                        status={player.status}
+                        canChangeRole={
+                          !(
+                            gameMode === "teaming" || gameMode === "battle_royale"
+                          ) &&
+                          (isHost || player.id === currentPlayerId)
+                        }
+                        onChangeRole={(pid, newRole) =>
+                          onSetRole ? onSetRole(pid ?? player.id, newRole) : false
+                        }
+                      />
+                    </motion.div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
 
             {/* Empty slots */}
             {Array.from({

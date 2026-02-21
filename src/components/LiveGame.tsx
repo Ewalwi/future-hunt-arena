@@ -78,7 +78,6 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     updatePosition,
     placeTrap,
     capturePrey,
-    finishGame,
     eliminateCurrentPlayer,
   } = multiplayer;
 
@@ -212,37 +211,48 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     updatePosition,
   ]);
 
-  // Calcul de la cible selon le role
-  const targetPlayer = useMemo(
-    () =>
-      players.find((p) => {
-        // Chasseur : traque la proie
-        if (currentPlayer?.role === "hunter") {
-          return p.role === "prey" && p.status === "alive";
-        }
-        // Proie : détecte le chasseur UNIQUEMENT s'il est proche (<100m)
-        if (currentPlayer?.role === "prey") {
-          if (
-            p.role === "hunter" &&
-            p.status === "alive" &&
-            p.latitude &&
-            p.longitude &&
-            geo.latitude &&
-            geo.longitude
-          ) {
-            const distance = calculateDistance(
-              geo.latitude,
-              geo.longitude,
-              p.latitude,
-              p.longitude,
-            );
-            return distance <= 100;
-          }
-        }
-        return false;
-      }),
-    [players, currentPlayer, geo.latitude, geo.longitude],
-  );
+  // Calcul de la cible selon le rôle: on prend la plus proche (pas juste la 1ère de la liste)
+  const targetPlayer = useMemo(() => {
+    if (!currentPlayer || !geo.latitude || !geo.longitude) return undefined;
+
+    const candidates = players.filter((p) => {
+      if (!p.latitude || !p.longitude) return false;
+      if (p.id === currentPlayer.id) return false;
+
+      if (currentPlayer.role === "hunter") {
+        return p.role === "prey" && p.status === "alive";
+      }
+
+      if (currentPlayer.role === "prey") {
+        if (p.role !== "hunter" || p.status !== "alive") return false;
+        const distance = calculateDistance(
+          geo.latitude,
+          geo.longitude,
+          p.latitude,
+          p.longitude,
+        );
+        return distance <= 100;
+      }
+
+      return false;
+    });
+
+    return candidates.sort((a, b) => {
+      const da = calculateDistance(
+        geo.latitude!,
+        geo.longitude!,
+        a.latitude!,
+        a.longitude!,
+      );
+      const db = calculateDistance(
+        geo.latitude!,
+        geo.longitude!,
+        b.latitude!,
+        b.longitude!,
+      );
+      return da - db;
+    })[0];
+  }, [players, currentPlayer, geo.latitude, geo.longitude]);
 
   const isHunter = currentPlayer?.role === "hunter";
   const isPrey = currentPlayer?.role === "prey";
@@ -378,21 +388,6 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     game,
   ]);
 
-  useEffect(() => {
-    if (timerState?.remainingSeconds === 0 && game?.status === "playing") {
-      const prey = players.find((p) => p.role === "prey");
-      (async () => {
-        const res = await finishGame(prey?.id || null);
-        if (res) {
-          addNotificationRef.current(
-            "info",
-            "Temps écoulé",
-            "La partie est terminée",
-          );
-        }
-      })();
-    }
-  }, [timerState?.remainingSeconds, game?.status, players, finishGame]);
 
   const handleMapClick = useCallback(
     (lat: number, lng: number) => {
@@ -492,7 +487,7 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
 
   const mapPlayers = useMemo(() => {
     const regularPlayers = players
-      .filter((p) => p.latitude && p.longitude)
+      .filter((p) => p.latitude && p.longitude && (p.status === "alive" || p.id === currentPlayer?.id))
       .filter((p) => {
         // Chasseur ne voit pas les joueurs invisibles
         if (isHunter && p.role === "prey") {
