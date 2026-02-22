@@ -18,6 +18,11 @@ import {
 import { useUsedTrapTypes } from "@/hooks/useUsedTrapTypes";
 import type { Player, Trap } from "@/services/realtimeSyncService";
 import {
+  startGpsInactivityWatch,
+  stopGpsInactivityWatch,
+  AntiCheatViolation,
+} from "@/services/antiCheatService";
+import {
   getActiveEffects,
   isPreyInvisibleForHunter,
   isRadarJammed,
@@ -107,6 +112,48 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
 
   const eliminatePlayerRef = useRef(eliminateCurrentPlayer);
   const addNotificationRef = useRef(addNotification);
+
+  // ─── SURVEILLANCE GPS INACTIVITÉ (chasseur qui éteint son tél) ─────────────────
+  useEffect(() => {
+    if (
+      game?.status !== "playing" ||
+      !currentPlayer?.id ||
+      currentPlayer.status !== "alive"
+    ) {
+      return;
+    }
+
+    const handleInactivityViolation = async (violation: AntiCheatViolation) => {
+      if (violation.severity === "elimination") {
+        addNotificationRef.current(
+          "danger",
+          "🚨 Éliminé pour inactivité GPS",
+          "Votre GPS doit rester actif pendant toute la partie."
+        );
+        await eliminatePlayerRef.current("GPS inactif - téléphone éteint ou application fermée");
+      } else {
+        addNotificationRef.current(
+          "warning",
+          "⚠️ Avertissement GPS",
+          `GPS inactif détecté. ${violation.details}`
+        );
+      }
+    };
+
+    startGpsInactivityWatch(
+      currentPlayer.id,
+      game.id,
+      handleInactivityViolation
+    );
+
+    return () => {
+      if (currentPlayer?.id) {
+        stopGpsInactivityWatch(currentPlayer.id);
+      }
+    };
+  }, [game?.status, game?.id, currentPlayer?.id, currentPlayer?.status]);
+  // ────────────────────────────────────────────────────────────────────────────────
+
 
   useEffect(() => {
     eliminatePlayerRef.current = eliminateCurrentPlayer;

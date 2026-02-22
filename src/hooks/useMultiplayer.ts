@@ -28,6 +28,14 @@ import {
   updatePlayerPosition as updatePositionService,
 } from "@/services/gpsService";
 import {
+  cleanupPlayerAntiCheat,
+  computeGameZone,
+  runAntiCheatChecks,
+  startGpsInactivityWatch,
+  stopGpsInactivityWatch,
+  AntiCheatViolation,
+} from "@/services/antiCheatService";
+import {
   Game,
   GameEvent,
   getInitialGameState,
@@ -333,6 +341,10 @@ export const useMultiplayer = () => {
    * Start the game (host only)
    */
   const startGame = async (settings: GameSettings): Promise<boolean> => {
+    // Calculer et sauvegarder la zone de jeu avant de démarrer
+    if (game) {
+      await computeGameZone(game.id);
+    }
     if (!game || game.host_id !== sessionId) {
       setError("Seul l'hôte peut démarrer la partie");
       return false;
@@ -417,6 +429,8 @@ export const useMultiplayer = () => {
    */
   const leaveGame = async () => {
     if (!currentPlayer) return;
+    // Nettoyage anti-cheat
+    cleanupPlayerAntiCheat(currentPlayer.id);
 
     try {
       await supabase.from("game_players").delete().eq("id", currentPlayer.id);
@@ -624,6 +638,27 @@ export const useMultiplayer = () => {
         timestamp: Date.now(),
       };
 
+      // ─── ANTI-CHEAT ──────────────────────────────────────────
+      const isFirstPosition = !currentPlayer.latitude && !currentPlayer.longitude;
+      const antiCheatResult = await runAntiCheatChecks(
+        currentPlayer.id,
+        game.id,
+        position,
+        isFirstPosition // valide la zone uniquement sur la 1ère position
+      );
+
+      if (!antiCheatResult.valid && antiCheatResult.violation) {
+        if (antiCheatResult.violation.severity === "elimination") {
+          console.warn("🚨 Élimination anti-cheat:", antiCheatResult.violation.details);
+          await eliminateCurrentPlayer(`Anti-cheat: ${antiCheatResult.violation.type}`);
+          return;
+        }
+        // Avertissement simple : on bloque juste la mise à jour de position
+        console.warn("⚠️ Anti-cheat warning:", antiCheatResult.violation.details);
+        return;
+      }
+      // ─────────────────────────────────────────────────────────
+
       const result = await updatePositionService(currentPlayer.id, position);
 
       if (result.success && game?.status === "playing") {
@@ -644,7 +679,7 @@ export const useMultiplayer = () => {
         await checkTrapTriggers(currentPlayer.id, game.id, position);
       }
     },
-    [currentPlayer, game, capturePrey],
+    [currentPlayer, game, capturePrey, eliminateCurrentPlayer],
   );
 
   /**
