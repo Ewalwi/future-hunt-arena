@@ -15,7 +15,18 @@ interface GameNotificationsProps {
   onDismiss: (id: string) => void;
 }
 
-const getNotificationConfig = (type: GameNotification["type"]) => {
+const getNotificationConfig = (type: GameNotification["type"], title?: string) => {
+  // special case for anti‑cheat alerts: even though they are "danger" level we
+  // want a shield icon to reinforce the idea of a system action
+  if (title === "ANTI‑TRICHE") {
+    return {
+      icon: Shield,
+      bgClass: "bg-destructive/20 border-destructive",
+      iconClass: "text-destructive",
+      glowClass: "shadow-[0_0_20px_hsl(0_100%_55%_/_0.4)]",
+    };
+  }
+
   switch (type) {
     case "danger":
       return {
@@ -56,8 +67,7 @@ const GameNotifications = ({
     <div className="fixed top-4 left-4 right-4 md:left-auto md:right-4 z-50 space-y-2 max-w-xs sm:max-w-sm">
       <AnimatePresence mode="popLayout">
         {notifications.map((notification) => {
-          const config = getNotificationConfig(notification.type);
-          const Icon = config.icon;
+          const config = getNotificationConfig(notification.type, notification.title);
 
           return (
             <motion.div

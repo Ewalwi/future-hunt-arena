@@ -30,6 +30,7 @@ import {
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
+  Bell,
   Clock,
   Crosshair,
   Eye,
@@ -56,6 +57,7 @@ interface LiveGameProps {
 
 const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
   const [showTraps, setShowTraps] = useState(false);
+  const [showEventsLog, setShowEventsLog] = useState(false);
   const [trapCooldowns, setTrapCooldowns] = useState<Record<string, number>>(
     {},
   );
@@ -112,6 +114,7 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
 
   const eliminatePlayerRef = useRef(eliminateCurrentPlayer);
   const addNotificationRef = useRef(addNotification);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
 
   // ─── SURVEILLANCE GPS INACTIVITÉ (chasseur qui éteint son tél) ─────────────────
   useEffect(() => {
@@ -159,6 +162,49 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     eliminatePlayerRef.current = eliminateCurrentPlayer;
     addNotificationRef.current = addNotification;
   });
+
+  // When new game events arrive we mirror them as UI notifications. events
+  // with an "anticheat" prefix are highlighted and their title changed.
+  useEffect(() => {
+    if (events.length === 0) return;
+
+    events.forEach((e) => {
+      if (seenEventIdsRef.current.has(e.id)) return;
+      seenEventIdsRef.current.add(e.id);
+
+      let title = "Manhunt";
+      let type: "info" | "success" | "warning" | "danger" = "info";
+
+      if (e.event_type.startsWith("anticheat")) {
+        title = "ANTI‑TRICHE";
+        type = "danger";
+      } else {
+        switch (e.event_type) {
+          case "player_eliminated":
+            type = "danger";
+            title = "Élimination";
+            break;
+          case "prey_captured":
+            type = "success";
+            title = "Capture";
+            break;
+          case "trap_triggered":
+            type = "warning";
+            title = "Piège";
+            break;
+          default:
+            type = "info";
+            title = "Info";
+        }
+      }
+
+      addNotification(
+        type,
+        title,
+        e.message,
+      );
+    });
+  }, [events, addNotification]);
 
   const { playType } = useClickSound();
   const feedback = useFeedback();
@@ -216,6 +262,9 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
   }, []); // Empty deps - run once on mount
 
   // Handle GPS cheating/errors
+  // when the client loses GPS or denies permission we treat it as an
+  // anti‑cheat elimination. the reason is displayed to the player and a
+  // special "ANTI‑TRICHE" event is written to the database.
   useEffect(() => {
     if (
       game?.status !== "playing" ||
@@ -226,11 +275,11 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     }
 
     const handleElimination = async (reason: string) => {
-      await eliminatePlayerRef.current(reason);
+      await eliminatePlayerRef.current(reason, "anticheat");
       addNotificationRef.current(
         "danger",
-        "Vous avez été éliminé",
-        `Raison: ${reason}`,
+        "ANTI‑TRICHE",
+        `Vous avez été éliminé(e) : ${reason}`,
       );
       // The game should transition to the DefeatScreen via the state change
     };
@@ -702,8 +751,53 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
             <Users className="w-4 h-4" />
             <span className="font-mono text-sm">{players.length}</span>
           </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowEventsLog(true)}
+              title="Journal des événements"
+            >
+              <Bell className="w-4 h-4 text-muted-foreground" />
+            </Button>
+          </div>
         </div>
       </motion.header>
+
+      {/* Event log sheet */}
+      <Sheet open={showEventsLog} onOpenChange={setShowEventsLog}>
+        <SheetContent side="right" className="max-w-sm">
+          <SheetHeader className="mb-4">
+            <SheetTitle className="font-display text-2xl text-primary">
+              Journal de la partie
+            </SheetTitle>
+          </SheetHeader>
+
+          <div className="space-y-2 overflow-y-auto h-full pr-2">
+            {events.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                Aucun événement récent.
+              </p>
+            )}
+            {events.map((e) => {
+              const time = new Date(e.created_at).toLocaleTimeString();
+              const isAnti = e.event_type.startsWith("anticheat");
+              return (
+                <div
+                  key={e.id}
+                  className={`text-xs font-mono break-words ${
+                    isAnti ? "text-destructive" : "text-foreground"
+                  }`}
+                >
+                  <span className="uppercase mr-1">{time}</span>
+                  {isAnti && "🔒 "}
+                  {e.message}
+                </div>
+              );
+            })}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Traps disabled banner */}
       {game?.traps_enabled === false && (

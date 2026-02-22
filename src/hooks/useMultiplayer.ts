@@ -574,8 +574,19 @@ export const useMultiplayer = () => {
   /**
    * Eliminate the current player (e.g., for cheating or technical issues)
    */
+  /**
+   * Eliminate the current player (e.g., for cheating or technical issues)
+   *
+   * @param reason Human-readable explanation shown to everyone
+   * @param source optional source tag – when set to "anticheat" the
+   *        event_type/message are adjusted so the UI can clearly indicate the
+   *        action came from the anti‑cheat system.
+   */
   const eliminateCurrentPlayer = useCallback(
-    async (reason: string): Promise<boolean> => {
+    async (
+      reason: string,
+      source: "manual" | "anticheat" = "manual",
+    ): Promise<boolean> => {
       if (!game || !currentPlayer || game.status !== "playing") {
         return false;
       }
@@ -587,16 +598,29 @@ export const useMultiplayer = () => {
           .update({ status: "eliminated" })
           .eq("id", currentPlayer.id);
 
-        // Add game event for elimination
+        // Determine event details depending on source
+        const eventType =
+          source === "anticheat" ? "anticheat_elimination" : "player_eliminated";
+        const eventMessage =
+          source === "anticheat"
+            ? `[ANTI‑TRICHE] ${currentPlayer.player_name} a été éliminé(e). ${reason}`
+            : `${currentPlayer.player_name} a été éliminé(e). Raison: ${reason}`;
+
+        // Add game event for elimination (contains data for auditing)
         await supabase.from("game_events").insert({
           game_id: game.id,
-          event_type: "player_eliminated",
-          message: `${currentPlayer.player_name} a été éliminé(e). Raison: ${reason}`,
+          event_type: eventType,
+          message: eventMessage,
           player_id: currentPlayer.id,
+          data: {
+            source,
+            reason,
+          },
         });
 
         console.log(
-          `👋 Player ${currentPlayer.player_name} eliminated. Reason: ${reason}`,
+          `👋 Player ${currentPlayer.player_name} eliminated.`,
+          { reason, source },
         );
 
         // If prey was eliminated, the hunter wins
@@ -893,13 +917,21 @@ export const useMultiplayer = () => {
           return [event, ...prev].slice(0, 50); // Keep last 50 events
         });
 
-        // Show notification
+        // Desktop notification with a little context
         if ("Notification" in window && Notification.permission === "granted") {
           try {
-            new Notification("Manhunt", { body: event.message });
+            const title = event.event_type.startsWith("anticheat")
+              ? "ANTI-TRICHE"
+              : "Manhunt";
+            new Notification(title, { body: event.message });
           } catch (e) {
             // Ignore notification errors
           }
+        }
+
+        // log to console for debugging
+        if (event.event_type.startsWith("anticheat")) {
+          console.warn("🔒 Anti-cheat event:", event);
         }
       },
       onError: (error) => {
@@ -1000,6 +1032,26 @@ export const useMultiplayer = () => {
     return () => clearInterval(intervalId);
   }, []); // Empty dependency array means this runs once on mount and cleans up on unmount
 
+  // helper to write a generic anti‑cheat notification/event
+  const reportAntiCheat = useCallback(
+    async (
+      message: string,
+      playerId?: string,
+      data: Record<string, any> = {},
+    ) => {
+      if (!game) return { success: false };
+      await supabase.from("game_events").insert({
+        game_id: game.id,
+        event_type: "anticheat_alert",
+        message,
+        player_id: playerId || null,
+        data: { source: "anticheat", ...data },
+      });
+      return { success: true };
+    },
+    [game],
+  );
+
   return {
     // State
     game,
@@ -1025,5 +1077,6 @@ export const useMultiplayer = () => {
     capturePrey,
     setPlayerRole,
     eliminateCurrentPlayer,
+    reportAntiCheat,
   };
 };
