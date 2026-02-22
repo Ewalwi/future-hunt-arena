@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-hooks/exhaustive-deps */
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -119,9 +118,8 @@ const CyberpunkMap = ({
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
   const trapMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const [isReady, setIsReady] = useState(false);
-  const [deviceOrientation, setDeviceOrientation] = useState<number>(0);
   const [mapContainerStyle, setMapContainerStyle] =
-    useState<React.CSSProperties>({});
+    useState<React.CSSProperties>({ width: "100%", height: "100%" });
   const lastZoomRef = useRef<number>(15);
   const userInteractingRef = useRef<boolean>(false);
 
@@ -194,68 +192,18 @@ const CyberpunkMap = ({
     };
   }, []);
 
-  // Gestion de l'orientation du téléphone pour rotation automatique de la map
+  // Automatic device orientation handling removed to keep map fixed
+
+  // Keep map container sized to fill parent; no rotation applied
   useEffect(() => {
-    if (!isReady) return;
-
-    const handleOrientation = (event: DeviceOrientationEvent) => {
-      if (event.alpha !== null) {
-        // alpha donne l'orientation en degrés (0-360)
-        setDeviceOrientation(event.alpha);
-      }
+    const handleResize = () => {
+      setMapContainerStyle({ width: "100%", height: "100%" });
     };
 
-    const requestOrientationPermission = async () => {
-      if (
-        typeof DeviceOrientationEvent !== "undefined" &&
-        typeof (DeviceOrientationEvent as any).requestPermission === "function"
-      ) {
-        try {
-          const permission = await (
-            DeviceOrientationEvent as any
-          ).requestPermission();
-          if (permission === "granted") {
-            window.addEventListener("deviceorientation", handleOrientation);
-          }
-        } catch (error) {
-          console.log("Orientation permission denied");
-        }
-      } else {
-        // Pour les navigateurs qui ne nécessitent pas de permission
-        window.addEventListener("deviceorientation", handleOrientation);
-      }
-    };
-
-    requestOrientationPermission();
-
-    return () => {
-      window.removeEventListener("deviceorientation", handleOrientation);
-    };
-  }, [isReady]);
-
-  // Dynamically adjust map size to fill screen during rotation
-  useEffect(() => {
-    const updateMapContainerSize = () => {
-      const { innerWidth: vw, innerHeight: vh } = window;
-      const diagonal = Math.sqrt(vw * vw + vh * vh);
-      setMapContainerStyle({
-        width: `${diagonal}px`,
-        height: `${diagonal}px`,
-        position: "absolute",
-        top: "50%",
-        left: "50%",
-        transform: `translate(-50%, -50%) rotate(${-deviceOrientation}deg)`,
-        transition: "transform 0.3s ease-out",
-      });
-    };
-
-    updateMapContainerSize();
-    window.addEventListener("resize", updateMapContainerSize);
-
-    return () => {
-      window.removeEventListener("resize", updateMapContainerSize);
-    };
-  }, [deviceOrientation]);
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   // Center map on current position sans réinitialiser le zoom si l'utilisateur a interagi
   useEffect(() => {

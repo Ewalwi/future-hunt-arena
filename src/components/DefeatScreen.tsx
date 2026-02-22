@@ -20,12 +20,12 @@ const DefeatScreen = ({
   stats,
   playerRole,
 }: DefeatScreenProps) => {
-  const feedback = useFeedback();
+  const { trigger } = useFeedback();
 
   useEffect(() => {
     // Déclencher le feedback de défaite
-    feedback.trigger("defeat", { volume: 0.6 });
-  }, [feedback]);
+    trigger("defeat", { volume: 0.6 });
+  }, [trigger]);
 
   const formatDistance = (meters: number) => {
     if (meters > 1000) {

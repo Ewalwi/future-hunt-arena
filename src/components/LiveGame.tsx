@@ -9,6 +9,7 @@ import { useMultiplayerContext } from "@/contexts/MultiplayerContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useClickSound } from "@/hooks/useClickSound";
 import { createParticleEffect, useFeedback } from "@/hooks/useFeedback";
+import { useGameStats } from "@/hooks/useGameStats";
 import {
   calculateBearing,
   calculateDistance,
@@ -45,9 +46,10 @@ import { Button } from "./ui/button";
 
 interface LiveGameProps {
   onExit: () => void;
+  gameStats?: ReturnType<typeof useGameStats>;
 }
 
-const LiveGame = ({ onExit }: LiveGameProps) => {
+const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
   const [showTraps, setShowTraps] = useState(false);
   const [trapCooldowns, setTrapCooldowns] = useState<Record<string, number>>(
     {},
@@ -203,6 +205,12 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
   useEffect(() => {
     if (geo.latitude && geo.longitude && currentPlayer?.id) {
       updatePosition(geo.latitude, geo.longitude, geo.accuracy ?? 0);
+      // Update local game stats distance tracking
+      try {
+        gameStats?.updateDistance(geo.latitude, geo.longitude);
+      } catch (e) {
+        // ignore
+      }
     }
   }, [
     geo.latitude,
@@ -338,6 +346,11 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
     if (targetInfo.distance <= 2 && targetPlayer.status === "alive") {
       setCaptureCooldown(true);
       (async () => {
+        try {
+          gameStats?.recordCaptureAttempted();
+        } catch (e) {
+          /* ignore */
+        }
         const success = await capturePrey(targetPlayer.id);
         if (success) {
           addNotificationRef.current(
@@ -346,6 +359,12 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
             "Vous avez capturé la proie",
           );
           feedback.trigger("capture", { volume: 0.8 });
+          try {
+            gameStats?.recordCaptureSuccessful();
+            gameStats?.recordPlayerEliminated();
+          } catch (e) {
+            /* ignore */
+          }
           // Effet visuel de particules au centre de l'écran
           createParticleEffect({
             x: window.innerWidth / 2,
@@ -389,6 +408,27 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
       })();
     }
   }, [timerState?.remainingSeconds, game?.status, players, finishGame]);
+
+  // When game finishes, set the final duration in stats
+  useEffect(() => {
+    if (game?.status === "finished" && gameStats) {
+      const totalSeconds = (game.duration_minutes ?? 0) * 60;
+      const elapsed = Math.max(
+        0,
+        totalSeconds - (timerState?.remainingSeconds ?? 0),
+      );
+      try {
+        gameStats.setDuration(elapsed);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+  }, [
+    game?.status,
+    game?.duration_minutes,
+    timerState?.remainingSeconds,
+    gameStats,
+  ]);
 
   const handleMapClick = useCallback(
     (lat: number, lng: number) => {
@@ -435,6 +475,12 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
         trapDurations[trapType] || 5,
       );
       if (success) {
+        // Record trap usage in stats
+        try {
+          gameStats?.recordTrapUsed();
+        } catch (e) {
+          /* ignore */
+        }
         addNotificationRef.current(
           "success",
           "Piège déployé",
@@ -712,31 +758,31 @@ const LiveGame = ({ onExit }: LiveGameProps) => {
                     EFFETS ACTIFS
                   </div>
                   {activeEffects
-                    .filter(effect => effect.expiresAt.getTime() > Date.now()) // Filter out locally expired effects
+                    .filter((effect) => effect.expiresAt.getTime() > Date.now()) // Filter out locally expired effects
                     .map((effect, index) => {
-                    const timeLeft = Math.ceil(
-                      (effect.expiresAt.getTime() - Date.now()) / 1000,
-                    );
-                    const icon = getTrapIcon(effect.trapType);
-                    const color = getTrapColor(effect.trapType);
+                      const timeLeft = Math.ceil(
+                        (effect.expiresAt.getTime() - Date.now()) / 1000,
+                      );
+                      const icon = getTrapIcon(effect.trapType);
+                      const color = getTrapColor(effect.trapType);
 
-                    return (
-                      <div
-                        key={index}
-                        className={`flex items-center gap-2 p-2 rounded bg-${color}/10 border border-${color}/30`}
-                      >
-                        <span className="text-lg">{icon}</span>
-                        <div className="flex-1">
-                          <div className="text-xs font-mono text-foreground">
-                            {getTrapName(effect.trapType)}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {Math.max(0, timeLeft)}s restant
+                      return (
+                        <div
+                          key={index}
+                          className={`flex items-center gap-2 p-2 rounded bg-${color}/10 border border-${color}/30`}
+                        >
+                          <span className="text-lg">{icon}</span>
+                          <div className="flex-1">
+                            <div className="text-xs font-mono text-foreground">
+                              {getTrapName(effect.trapType)}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {Math.max(0, timeLeft)}s restant
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               )}
 

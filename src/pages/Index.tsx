@@ -622,7 +622,7 @@ const Index = () => {
             exit={{ opacity: 0 }}
             className="relative z-10"
           >
-            <LiveGame onExit={handleLeaveGame} />
+            <LiveGame onExit={handleLeaveGame} gameStats={gameStats} />
           </motion.div>
         )}
 

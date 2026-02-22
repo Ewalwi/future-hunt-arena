@@ -20,14 +20,14 @@ const VictoryScreen = ({
   stats,
   playerRole,
 }: VictoryScreenProps) => {
-  const feedback = useFeedback();
+  const { trigger } = useFeedback();
 
   useEffect(() => {
     // Déclencher le feedback de victoire
-    feedback.trigger("victory", { volume: 0.7 });
+    trigger("victory", { volume: 0.7 });
 
     // Effet de particules au centre
-    setTimeout(() => {
+    const t = setTimeout(() => {
       createParticleEffect({
         x: window.innerWidth / 2,
         y: window.innerHeight / 2,
@@ -35,7 +35,9 @@ const VictoryScreen = ({
         count: 50,
       });
     }, 300);
-  }, [feedback]);
+
+    return () => clearTimeout(t);
+  }, [trigger]);
 
   const formatDistance = (meters: number) => {
     if (meters > 1000) {
