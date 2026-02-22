@@ -10,6 +10,7 @@ interface MapPlayer {
   longitude: number;
   role: "hunter" | "prey" | "waiting" | "spectator";
   isCurrentPlayer?: boolean;
+  heading?: number | null; // Direction en degrés (0-360)
 }
 
 interface MapTrap {
@@ -29,37 +30,67 @@ interface CyberpunkMapProps {
   currentPlayerRole?: "hunter" | "prey" | "spectator";
 }
 
-// Custom cyberpunk styled icons
-const createCustomIcon = (
+// Custom cyberpunk styled arrow icons
+const createArrowIcon = (
   role: "hunter" | "prey" | "waiting" | "spectator",
   isCurrentPlayer: boolean,
+  heading: number | null | undefined,
 ) => {
   const colors = {
-    hunter: { primary: "#ff3366", glow: "rgba(255,51,102,0.5)" },
-    prey: { primary: "#00ff88", glow: "rgba(0,255,136,0.5)" },
-    waiting: { primary: "#00d4ff", glow: "rgba(0,212,255,0.5)" },
-    spectator: { primary: "#9e9e9e", glow: "rgba(158,158,158,0.35)" },
+    hunter: { primary: "#ff3366", glow: "rgba(255,51,102,0.5)", secondary: "#ff6699" },
+    prey: { primary: "#00ff88", glow: "rgba(0,255,136,0.5)", secondary: "#00ffaa" },
+    waiting: { primary: "#00d4ff", glow: "rgba(0,212,255,0.5)", secondary: "#33ddff" },
+    spectator: { primary: "#9e9e9e", glow: "rgba(158,158,158,0.35)", secondary: "#bdbdbd" },
   } as const;
 
   const color = colors[role];
-  const size = isCurrentPlayer ? 20 : 14;
+  const size = isCurrentPlayer ? 40 : 32;
+  const rotation = heading ?? 0; // Default to 0 (north) if no heading
 
   return L.divIcon({
-    className: "custom-marker",
+    className: "custom-arrow-marker",
     html: `
       <div style="
         width: ${size}px;
         height: ${size}px;
-        background: ${color.primary};
-        border-radius: 50%;
-        border: 2px solid white;
-        box-shadow: 0 0 15px ${color.glow}, 0 0 30px ${color.glow};
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transform: rotate(${rotation}deg);
+        filter: drop-shadow(0 0 8px ${color.glow}) drop-shadow(0 0 16px ${color.glow});
         animation: pulse 2s infinite;
-      "></div>
+      ">
+        <svg width="${size}" height="${size}" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+          <!-- Flèche principale -->
+          <path d="M 20 5 L 28 20 L 23 20 L 23 35 L 17 35 L 17 20 L 12 20 Z" 
+                fill="${color.primary}" 
+                stroke="white" 
+                stroke-width="1.5"
+                stroke-linejoin="miter"/>
+          
+          <!-- Effet de lueur interne -->
+          <path d="M 20 8 L 26 19 L 23 19 L 23 32 L 17 32 L 17 19 L 14 19 Z" 
+                fill="${color.secondary}" 
+                opacity="0.6"/>
+          
+          <!-- Bordure extérieure brillante -->
+          <path d="M 20 5 L 28 20 L 23 20 L 23 35 L 17 35 L 17 20 L 12 20 Z" 
+                fill="none" 
+                stroke="white" 
+                stroke-width="${isCurrentPlayer ? '2' : '1.5'}" 
+                opacity="0.9"/>
+        </svg>
+      </div>
       <style>
         @keyframes pulse {
-          0%, 100% { transform: scale(1); opacity: 1; }
-          50% { transform: scale(1.2); opacity: 0.8; }
+          0%, 100% { 
+            transform: rotate(${rotation}deg) scale(1); 
+            opacity: 1; 
+          }
+          50% { 
+            transform: rotate(${rotation}deg) scale(1.15); 
+            opacity: 0.85; 
+          }
         }
       </style>
     `,
@@ -286,10 +317,12 @@ const CyberpunkMap = ({
 
       if (marker) {
         marker.setLatLng(position);
+        // Mettre à jour l'icône si le heading a changé
+        marker.setIcon(createArrowIcon(player.role, player.isCurrentPlayer || false, player.heading));
         existingIds.delete(player.id);
       } else {
         const newMarker = L.marker(position, {
-          icon: createCustomIcon(player.role, player.isCurrentPlayer || false),
+          icon: createArrowIcon(player.role, player.isCurrentPlayer || false, player.heading),
         })
           .bindPopup(
             `

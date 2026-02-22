@@ -216,6 +216,7 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     geo.latitude,
     geo.longitude,
     geo.accuracy,
+    geo.heading, // Include heading to trigger updates when direction changes
     currentPlayer?.id,
     updatePosition,
   ]);
@@ -555,6 +556,8 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
           longitude: p.longitude!,
           role: p.role as "hunter" | "prey" | "waiting" | "spectator",
           isCurrentPlayer: p.id === currentPlayer?.id,
+          // Use live GPS heading for current player, DB heading for others
+          heading: p.id === currentPlayer?.id ? (geo.heading ?? p.heading) : p.heading,
         };
       });
 
@@ -581,7 +584,7 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
       .filter((p): p is NonNullable<typeof p> => p !== null);
 
     return [...regularPlayers, ...decoyPlayers];
-  }, [players, currentPlayer?.id, isHunter, activeEffects]);
+  }, [players, currentPlayer?.id, isHunter, activeEffects, geo.heading]);
 
   const mapTraps = useMemo(
     () =>
