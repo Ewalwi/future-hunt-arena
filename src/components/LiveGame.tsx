@@ -537,6 +537,11 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     const regularPlayers = players
       .filter((p) => p.latitude && p.longitude)
       .filter((p) => {
+        // ✅ SPECTATEURS: Ne pas afficher les spectateurs sur la carte
+        if (p.role === "spectator") {
+          return false;
+        }
+        
         // Chasseur ne voit pas les joueurs invisibles
         if (isHunter && p.role === "prey") {
           return !isPreyInvisibleForHunter(
@@ -617,10 +622,10 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
       <div className="fixed inset-0 z-0">
         <CyberpunkMap
           players={mapPlayers}
-          traps={isPrey ? mapTraps : []}
+          traps={isSpectator ? mapTraps : isPrey ? mapTraps : []}
           currentPosition={currentPosition}
           onMapClick={handleMapClick}
-          showAllPlayers={false}
+          showAllPlayers={isSpectator}
           currentPlayerRole={
             currentPlayer?.role as "hunter" | "prey" | "spectator"
           }

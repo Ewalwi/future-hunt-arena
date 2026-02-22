@@ -278,7 +278,12 @@ const CyberpunkMap = ({
     players.forEach((player) => {
       if (player.latitude === null || player.longitude === null) return;
 
-      if (!showAllPlayers && currentPlayerRole) {
+      // ✅ MODE SPECTATEUR: Afficher tous les joueurs sans restriction
+      if (showAllPlayers && currentPlayerRole === "spectator") {
+        // Les spectateurs voient TOUT (mode admin)
+        // Pas de filtrage, continuer normalement
+      } else if (!showAllPlayers && currentPlayerRole) {
+        // Mode jeu normal (chasseur/proie)
         // By default, hide other players for non-admin map view.
         // Exception: when current player is a PREY, show HUNTER markers
         // only if they are within 100 meters.
