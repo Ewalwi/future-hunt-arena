@@ -7,3 +7,4 @@
 export * from "./gameTimerService";
 export * from "./gpsService";
 export * from "./realtimeSyncService";
+export * from "./antiCheatService";

@@ -28,6 +28,14 @@ import {
   updatePlayerPosition as updatePositionService,
 } from "@/services/gpsService";
 import {
+  cleanupPlayerAntiCheat,
+  computeGameZone,
+  runAntiCheatChecks,
+  startGpsInactivityWatch,
+  stopGpsInactivityWatch,
+  AntiCheatViolation,
+} from "@/services/antiCheatService";
+import {
   Game,
   GameEvent,
   getInitialGameState,
@@ -333,6 +341,10 @@ export const useMultiplayer = () => {
    * Start the game (host only)
    */
   const startGame = async (settings: GameSettings): Promise<boolean> => {
+    // Calculer et sauvegarder la zone de jeu avant de démarrer
+    if (game) {
+      await computeGameZone(game.id);
+    }
     if (!game || game.host_id !== sessionId) {
       setError("Seul l'hôte peut démarrer la partie");
       return false;
@@ -417,6 +429,8 @@ export const useMultiplayer = () => {
    */
   const leaveGame = async () => {
     if (!currentPlayer) return;
+    // Nettoyage anti-cheat
+    cleanupPlayerAntiCheat(currentPlayer.id);
 
     try {
       await supabase.from("game_players").delete().eq("id", currentPlayer.id);
@@ -560,8 +574,19 @@ export const useMultiplayer = () => {
   /**
    * Eliminate the current player (e.g., for cheating or technical issues)
    */
+  /**
+   * Eliminate the current player (e.g., for cheating or technical issues)
+   *
+   * @param reason Human-readable explanation shown to everyone
+   * @param source optional source tag – when set to "anticheat" the
+   *        event_type/message are adjusted so the UI can clearly indicate the
+   *        action came from the anti‑cheat system.
+   */
   const eliminateCurrentPlayer = useCallback(
-    async (reason: string): Promise<boolean> => {
+    async (
+      reason: string,
+      source: "manual" | "anticheat" = "manual",
+    ): Promise<boolean> => {
       if (!game || !currentPlayer || game.status !== "playing") {
         return false;
       }
@@ -573,30 +598,46 @@ export const useMultiplayer = () => {
           .update({ status: "eliminated" })
           .eq("id", currentPlayer.id);
 
-        // Add game event for elimination
+        // Determine event details depending on source
+        const eventType =
+          source === "anticheat" ? "anticheat_elimination" : "player_eliminated";
+        const eventMessage =
+          source === "anticheat"
+            ? `[ANTI‑TRICHE] ${currentPlayer.player_name} a été éliminé(e). ${reason}`
+            : `${currentPlayer.player_name} a été éliminé(e). Raison: ${reason}`;
+
+        // Add game event for elimination (contains data for auditing)
         await supabase.from("game_events").insert({
           game_id: game.id,
-          event_type: "player_eliminated",
-          message: `${currentPlayer.player_name} a été éliminé(e). Raison: ${reason}`,
+          event_type: eventType,
+          message: eventMessage,
           player_id: currentPlayer.id,
+          data: {
+            source,
+            reason,
+          },
         });
 
         console.log(
-          `👋 Player ${currentPlayer.player_name} eliminated. Reason: ${reason}`,
+          `👋 Player ${currentPlayer.player_name} eliminated.`,
+          { reason, source },
         );
 
-        // If prey was eliminated, the hunter wins
+        // Terminer la partie selon le rôle éliminé
         if (currentPlayer.role === "prey") {
+          // La proie triche ou est capturée → le chasseur gagne
           const hunter = players.find(
             (p) => p.role === "hunter" && p.status === "alive",
           );
-          if (hunter) {
-            await finishGame(hunter.id);
-          } else {
-            // Or if no hunters left, just end it
-            await finishGame(null);
-          }
+          await finishGame(hunter?.id ?? null);
+        } else if (currentPlayer.role === "hunter") {
+          // Le chasseur triche → la proie gagne
+          const prey = players.find(
+            (p) => p.role === "prey" && p.status === "alive",
+          );
+          await finishGame(prey?.id ?? null);
         }
+        // Spectateur éliminé → pas d'impact sur la partie
 
         return true;
       } catch (err: any) {
@@ -624,6 +665,38 @@ export const useMultiplayer = () => {
         timestamp: Date.now(),
       };
 
+      // ─── ANTI-CHEAT ──────────────────────────────────────────
+      const isFirstPosition = !currentPlayer.latitude && !currentPlayer.longitude;
+      const antiCheatResult = await runAntiCheatChecks(
+        currentPlayer.id,
+        game.id,
+        position,
+        isFirstPosition // valide la zone uniquement sur la 1ère position
+      );
+
+      if (!antiCheatResult.valid && antiCheatResult.violation) {
+        const { severity, type, details } = antiCheatResult.violation;
+
+        if (severity === "abort") {
+          // La partie a déjà été stoppée en DB par reportViolation.
+          // On n'a rien d'autre à faire côté client : le realtime onGameUpdate
+          // va passer game.status à "finished" pour tout le monde.
+          console.warn("🛑 Partie annulée par anti-cheat (abort):", details);
+          return;
+        }
+
+        if (severity === "elimination") {
+          console.warn("🚨 Élimination anti-cheat:", details);
+          await eliminateCurrentPlayer(`Anti-cheat: ${type}`, "anticheat");
+          return;
+        }
+
+        // severity === "warning" : bloquer la mise à jour de position uniquement
+        console.warn("⚠️ Anti-cheat warning:", details);
+        return;
+      }
+      // ─────────────────────────────────────────────────────────
+
       const result = await updatePositionService(currentPlayer.id, position);
 
       if (result.success && game?.status === "playing") {
@@ -644,7 +717,7 @@ export const useMultiplayer = () => {
         await checkTrapTriggers(currentPlayer.id, game.id, position);
       }
     },
-    [currentPlayer, game, capturePrey],
+    [currentPlayer, game, capturePrey, eliminateCurrentPlayer],
   );
 
   /**
@@ -858,13 +931,21 @@ export const useMultiplayer = () => {
           return [event, ...prev].slice(0, 50); // Keep last 50 events
         });
 
-        // Show notification
+        // Desktop notification with a little context
         if ("Notification" in window && Notification.permission === "granted") {
           try {
-            new Notification("Manhunt", { body: event.message });
+            const title = event.event_type.startsWith("anticheat")
+              ? "ANTI-TRICHE"
+              : "Manhunt";
+            new Notification(title, { body: event.message });
           } catch (e) {
             // Ignore notification errors
           }
+        }
+
+        // log to console for debugging
+        if (event.event_type.startsWith("anticheat")) {
+          console.warn("🔒 Anti-cheat event:", event);
         }
       },
       onError: (error) => {
@@ -965,6 +1046,26 @@ export const useMultiplayer = () => {
     return () => clearInterval(intervalId);
   }, []); // Empty dependency array means this runs once on mount and cleans up on unmount
 
+  // helper to write a generic anti‑cheat notification/event
+  const reportAntiCheat = useCallback(
+    async (
+      message: string,
+      playerId?: string,
+      data: Record<string, any> = {},
+    ) => {
+      if (!game) return { success: false };
+      await supabase.from("game_events").insert({
+        game_id: game.id,
+        event_type: "anticheat_alert",
+        message,
+        player_id: playerId || null,
+        data: { source: "anticheat", ...data },
+      });
+      return { success: true };
+    },
+    [game],
+  );
+
   return {
     // State
     game,
@@ -990,5 +1091,6 @@ export const useMultiplayer = () => {
     capturePrey,
     setPlayerRole,
     eliminateCurrentPlayer,
+    reportAntiCheat,
   };
 };

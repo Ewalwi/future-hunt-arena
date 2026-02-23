@@ -18,6 +18,11 @@ import {
 import { useUsedTrapTypes } from "@/hooks/useUsedTrapTypes";
 import type { Player, Trap } from "@/services/realtimeSyncService";
 import {
+  startGpsInactivityWatch,
+  stopGpsInactivityWatch,
+  AntiCheatViolation,
+} from "@/services/antiCheatService";
+import {
   getActiveEffects,
   isPreyInvisibleForHunter,
   isRadarJammed,
@@ -25,6 +30,7 @@ import {
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
+  Bell,
   Clock,
   Crosshair,
   Eye,
@@ -38,6 +44,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AntiCheatOverlay, { useAntiCheatUI } from "./AntiCheatOverlay";
 import CyberpunkMap from "./CyberpunkMap";
 import GameDashboard from "./GameDashboard";
 import GameNotifications, { useGameNotifications } from "./GameNotifications";
@@ -51,6 +58,7 @@ interface LiveGameProps {
 
 const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
   const [showTraps, setShowTraps] = useState(false);
+  const [showEventsLog, setShowEventsLog] = useState(false);
   const [trapCooldowns, setTrapCooldowns] = useState<Record<string, number>>(
     {},
   );
@@ -68,6 +76,7 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
   const multiplayer = useMultiplayerContext();
   const { notifications, addNotification, dismissNotification } =
     useGameNotifications();
+  const { antiCheatEvents, pushAntiCheatEvent, dismissWarning } = useAntiCheatUI();
 
   const {
     game,
@@ -107,11 +116,122 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
 
   const eliminatePlayerRef = useRef(eliminateCurrentPlayer);
   const addNotificationRef = useRef(addNotification);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+
+  // ─── SURVEILLANCE GPS INACTIVITÉ (chasseur qui éteint son tél) ─────────────────
+  useEffect(() => {
+    if (
+      game?.status !== "playing" ||
+      !currentPlayer?.id ||
+      currentPlayer.status !== "alive"
+    ) {
+      return;
+    }
+
+    const handleInactivityViolation = async (violation: AntiCheatViolation) => {
+      if (violation.severity === "elimination") {
+        addNotificationRef.current(
+          "danger",
+          "🚨 Éliminé pour inactivité GPS",
+          "Votre GPS doit rester actif pendant toute la partie."
+        );
+        await eliminatePlayerRef.current("GPS inactif - téléphone éteint ou application fermée");
+      } else {
+        addNotificationRef.current(
+          "warning",
+          "⚠️ Avertissement GPS",
+          `GPS inactif détecté. ${violation.details}`
+        );
+      }
+    };
+
+    startGpsInactivityWatch(
+      currentPlayer.id,
+      game.id,
+      handleInactivityViolation
+    );
+
+    return () => {
+      if (currentPlayer?.id) {
+        stopGpsInactivityWatch(currentPlayer.id);
+      }
+    };
+  }, [game?.status, game?.id, currentPlayer?.id, currentPlayer?.status]);
+  // ────────────────────────────────────────────────────────────────────────────────
+
 
   useEffect(() => {
     eliminatePlayerRef.current = eliminateCurrentPlayer;
     addNotificationRef.current = addNotification;
   });
+
+  // Référence stable vers pushAntiCheatEvent pour les closures
+  const pushAntiCheatRef = useRef(pushAntiCheatEvent);
+  useEffect(() => { pushAntiCheatRef.current = pushAntiCheatEvent; });
+
+  // Quand de nouveaux events arrivent via realtime, les router vers le bon système UI.
+  // — Events anticheat → AntiCheatOverlay (overlay/toast dédié)
+  // — Autres events → GameNotifications (toasts standards)
+  useEffect(() => {
+    if (events.length === 0) return;
+
+    events.forEach((e) => {
+      if (seenEventIdsRef.current.has(e.id)) return;
+      seenEventIdsRef.current.add(e.id);
+
+      // ── Events anti-cheat : routing vers l'overlay dédié ──────────────
+      if (
+        e.event_type === "anticheat_warning" ||
+        e.event_type === "anticheat_elimination" ||
+        e.event_type === "anticheat_abort"
+      ) {
+        pushAntiCheatRef.current({
+          id: e.id,
+          event_type: e.event_type,
+          message: e.message,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          data: (e as any).data ?? null,
+          created_at: e.created_at,
+        });
+        return; // Ne pas aussi afficher dans les toasts normaux
+      }
+
+      // ── Events de jeu standard ────────────────────────────────────────
+      let title = "Manhunt";
+      let type: "info" | "success" | "warning" | "danger" = "info";
+
+      switch (e.event_type) {
+        case "player_eliminated":
+          type = "danger";
+          title = "Élimination";
+          break;
+        case "prey_captured":
+          type = "success";
+          title = "Capture";
+          break;
+        case "trap_triggered":
+          type = "warning";
+          title = "Piège";
+          if (isPrey && currentPlayer) {
+            try { gameStats?.recordTrapCaught(); } catch (_) { /* ignore */ }
+          }
+          break;
+        case "game_started":
+          type = "success";
+          title = "Début !";
+          break;
+        case "game_finished":
+          type = "info";
+          title = "Fin de partie";
+          break;
+        default:
+          type = "info";
+          title = "Info";
+      }
+
+      addNotification(type, title, e.message);
+    });
+  }, [events, addNotification]);
 
   const { playType } = useClickSound();
   const feedback = useFeedback();
@@ -169,6 +289,9 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
   }, []); // Empty deps - run once on mount
 
   // Handle GPS cheating/errors
+  // when the client loses GPS or denies permission we treat it as an
+  // anti‑cheat elimination. the reason is displayed to the player and a
+  // special "ANTI‑TRICHE" event is written to the database.
   useEffect(() => {
     if (
       game?.status !== "playing" ||
@@ -179,11 +302,11 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     }
 
     const handleElimination = async (reason: string) => {
-      await eliminatePlayerRef.current(reason);
+      await eliminatePlayerRef.current(reason, "anticheat");
       addNotificationRef.current(
         "danger",
-        "Vous avez été éliminé",
-        `Raison: ${reason}`,
+        "ANTI‑TRICHE",
+        `Vous avez été éliminé(e): ${reason}`,
       );
       // The game should transition to the DefeatScreen via the state change
     };
@@ -537,6 +660,11 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     const regularPlayers = players
       .filter((p) => p.latitude && p.longitude)
       .filter((p) => {
+        // ✅ SPECTATEURS: Ne pas afficher les spectateurs sur la carte
+        if (p.role === "spectator") {
+          return false;
+        }
+        
         // Chasseur ne voit pas les joueurs invisibles
         if (isHunter && p.role === "prey") {
           return !isPreyInvisibleForHunter(
@@ -608,6 +736,12 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
 
   return (
     <div className="min-h-screen h-screen relative overflow-hidden bg-background">
+      {/* Overlay anti-triche — visible par tous les joueurs en temps réel */}
+      <AntiCheatOverlay
+        events={antiCheatEvents}
+        onDismissWarning={dismissWarning}
+      />
+
       <GameNotifications
         notifications={notifications}
         onDismiss={dismissNotification}
@@ -617,10 +751,10 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
       <div className="fixed inset-0 z-0">
         <CyberpunkMap
           players={mapPlayers}
-          traps={isPrey ? mapTraps : []}
+          traps={isSpectator ? mapTraps : isPrey ? mapTraps : []}
           currentPosition={currentPosition}
           onMapClick={handleMapClick}
-          showAllPlayers={false}
+          showAllPlayers={isSpectator}
           currentPlayerRole={
             currentPlayer?.role as "hunter" | "prey" | "spectator"
           }
@@ -650,8 +784,76 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
             <Users className="w-4 h-4" />
             <span className="font-mono text-sm">{players.length}</span>
           </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowEventsLog(true)}
+              title="Journal des événements"
+            >
+              <Bell className="w-4 h-4 text-muted-foreground" />
+            </Button>
+          </div>
         </div>
       </motion.header>
+
+      {/* Event log sheet */}
+      <Sheet open={showEventsLog} onOpenChange={setShowEventsLog}>
+        <SheetContent side="right" className="max-w-sm">
+          <SheetHeader className="mb-4">
+            <SheetTitle className="font-display text-2xl text-primary">
+              Journal de la partie
+            </SheetTitle>
+          </SheetHeader>
+
+          <div className="space-y-2 overflow-y-auto h-full pr-2">
+            {events.length === 0 && (
+              <p className="text-xs text-muted-foreground">
+                Aucun événement récent.
+              </p>
+            )}
+            {events.map((e) => {
+              const time = new Date(e.created_at).toLocaleTimeString();
+              const isAbort = e.event_type === "anticheat_abort";
+              const isElim = e.event_type === "anticheat_elimination";
+              const isWarn = e.event_type === "anticheat_warning";
+              const isAnti = isAbort || isElim || isWarn;
+
+              return (
+                <div
+                  key={e.id}
+                  className={`rounded-lg px-3 py-2 border text-xs font-mono break-words ${
+                    isAbort
+                      ? "bg-red-950/60 border-red-700/50 text-red-400"
+                      : isElim
+                        ? "bg-red-950/40 border-red-800/40 text-red-300"
+                        : isWarn
+                          ? "bg-orange-950/40 border-orange-700/40 text-orange-300"
+                          : "bg-card/40 border-muted/20 text-foreground"
+                  }`}
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="text-[10px] text-muted-foreground/60 flex-shrink-0 pt-0.5">
+                      {time}
+                    </span>
+                    <span className="flex-1 leading-relaxed">
+                      {isAbort && <span className="mr-1">🛋️</span>}
+                      {isElim && <span className="mr-1">🔒</span>}
+                      {isWarn && <span className="mr-1">⚠️</span>}
+                      {e.message}
+                    </span>
+                  </div>
+                  {isAnti && (e as { data?: { details?: string } }).data?.details && (
+                    <p className="mt-1 ml-12 text-[10px] opacity-60 leading-relaxed">
+                      {(e as { data?: { details?: string } }).data?.details}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Traps disabled banner */}
       {game?.traps_enabled === false && (
@@ -1029,12 +1231,6 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     </div>
   );
 };
-
-function getDirectionLabel(degrees: number): string {
-  const directions = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
-  const index = Math.round(((degrees + 22.5) % 360) / 45);
-  return directions[index % 8];
-}
 
 function getTrapIcon(trapType: string): string {
   const icons: Record<string, string> = {

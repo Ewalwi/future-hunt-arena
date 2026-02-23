@@ -213,6 +213,12 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   - Événements de jeu
 - Row Level Security (RLS)
 
+#### 🔒 Anti-triche & Notifications
+- Actions de l'anti-ch​eck (élimination, avertissement) sont maintenant loggées en tant qu'événements `anticheat_*`
+- Interface affiche un titre "ANTI‑TRICHE" et raison explicite dans les notifications
+- Ajout d'un journal des événements accessible en jeu
+- Desktop notifications contextualisées pour anti-triche
+
 #### 🎨 Interface
 - Design cyberpunk futuriste
 - Animations Framer Motion

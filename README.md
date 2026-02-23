@@ -192,7 +192,7 @@ Remplacez les fichiers dans `public/audio/` ou modifiez `useFeedback.ts` pour aj
 - `game_players` : Joueurs dans les parties
 - `traps` : Pièges déployés
 - `trap_effects` : Effets actifs des pièges
-- `game_events` : Événements de jeu
+- `game_events` : Événements de jeu (capture, piège, élimination, ainsi que les actions du système anti‑triche)
 
 ### Realtime Subscriptions
 Le jeu utilise les subscriptions Supabase pour :
