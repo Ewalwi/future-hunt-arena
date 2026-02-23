@@ -26,7 +26,7 @@ const AntiCheatControlPanel = () => {
 
   return (
     <div className="fixed bottom-4 right-4 w-64 p-3 bg-background/90 backdrop-blur rounded-lg z-50 border border-red-500">
-      <h4 className="font-bold text-sm text-red-500 mb-2">Anti‑cheat (host)</h4>
+      <h4 className="font-bold text-sm text-red-500 mb-2">Anti-cheat (host)</h4>
 
       <div className="space-y-2">
         <select

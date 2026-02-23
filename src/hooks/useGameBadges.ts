@@ -123,12 +123,12 @@ const ALL_BADGES: {
   {
     id: "perfect_hunt",
     name: "CHASSE PARFAITE",
-    description: "Victoire sans aucun piège déclenché",
+    description: "Victoire sans aucun piège déclenché contre toi",
     icon: "👑",
     rarity: "legendary",
     color: "yellow",
     condition: ({ stats, playerRole, isWinner }) =>
-      playerRole === "hunter" && isWinner && stats.playersEliminated >= 1,
+      playerRole === "hunter" && isWinner && stats.trapsCaught === 0,
   },
 
   // ── Prey ────────────────────────────────────────────────────────────────────
@@ -225,10 +225,15 @@ export const RARITY_CONFIG: Record<BadgeRarity, { label: string; glowClass: stri
 
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
-export const useGameBadges = (ctx: BadgeContext): Badge[] => {
-  return useMemo(() => {
-    if (!ctx.stats) return [];
+const RARITY_ORDER: BadgeRarity[] = ["legendary", "epic", "rare", "common"];
 
+export const useGameBadges = ({ stats, playerRole, isWinner }: BadgeContext): Badge[] => {
+  // Dépendances primitives explicites — le useMemo ne recalcule que si une
+  // valeur réelle change, pas à chaque fois que l'objet ctx est recréé.
+  return useMemo(() => {
+    if (!stats) return [];
+
+    const ctx: BadgeContext = { stats, playerRole, isWinner };
     const earned = ALL_BADGES.filter((b) => {
       try {
         return b.condition(ctx);
@@ -237,10 +242,18 @@ export const useGameBadges = (ctx: BadgeContext): Badge[] => {
       }
     }).map(({ condition: _cond, ...badge }) => badge);
 
-    // Sort: legendary → epic → rare → common
-    const order: BadgeRarity[] = ["legendary", "epic", "rare", "common"];
     return earned.sort(
-      (a, b) => order.indexOf(a.rarity) - order.indexOf(b.rarity),
+      (a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity),
     );
-  }, [ctx]);
+  }, [
+    stats.distanceTraveled,
+    stats.trapsUsed,
+    stats.trapsCaught,
+    stats.duration,
+    stats.capturesAttempted,
+    stats.capturesSuccessful,
+    stats.playersEliminated,
+    playerRole,
+    isWinner,
+  ]);
 };
