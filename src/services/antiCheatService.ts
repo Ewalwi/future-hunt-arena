@@ -280,6 +280,8 @@ export const checkInterPlayerDistances = async (
       .select("id, player_name, latitude, longitude, role, status")
       .eq("game_id", gameId)
       .eq("status", "alive")
+      // spectators ne participent pas aux vérifications anti‑cheat
+      .neq("role", "spectator")
       .not("latitude", "is", null)
       .not("longitude", "is", null);
 

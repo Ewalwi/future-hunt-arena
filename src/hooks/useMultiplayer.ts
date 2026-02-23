@@ -666,6 +666,15 @@ export const useMultiplayer = () => {
         timestamp: Date.now(),
       };
 
+      // Ne pas exécuter l'anti‑cheat pour les spectateurs (ils ne sont pas
+      // concernés par les règles de jeu et ne doivent pas déclencher de
+      // vérifications de distance/ vitesse, etc.)
+      if (currentPlayer.role === "spectator") {
+        // Mettre quand même à jour la position en base, mais pas d'anti-cheat
+        await updatePositionService(currentPlayer.id, position);
+        return;
+      }
+
       // ─── ANTI-CHEAT ──────────────────────────────────────────
       const isFirstPosition = !currentPlayer.latitude && !currentPlayer.longitude;
       const antiCheatResult = await runAntiCheatChecks(
