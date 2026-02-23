@@ -22,7 +22,7 @@ const CalibrationCountdown = ({
 }: CalibrationCountdownProps) => {
   const [timeLeft, setTimeLeft] = useState(duration);
   const [progress, setProgress] = useState(0);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null); // conservé pour le cleanup
   const [gpsStatus, setGpsStatus] = useState<
     "requesting" | "calibrating" | "ready"
   >("requesting");
@@ -79,22 +79,9 @@ const CalibrationCountdown = ({
     onCompleteRef.current = onComplete;
   }, [onComplete]);
 
+  // Pas d'audio local — BackgroundMusic gère la musique globalement.
+  // On s'assure juste de libérer l'audioRef si jamais il était initialisé.
   useEffect(() => {
-    // Create and play audio
-    const audio = new Audio("/audio/cyberpunk-futuristic.mp3");
-    audio.loop = true;
-    audio.volume = 0.6;
-
-    const playPromise = audio.play();
-    if (playPromise !== undefined) {
-      playPromise.catch((error) => {
-        console.log("Audio autoplay prevented:", error);
-      });
-    }
-
-    audioRef.current = audio;
-
-    // Cleanup
     return () => {
       if (audioRef.current) {
         audioRef.current.pause();

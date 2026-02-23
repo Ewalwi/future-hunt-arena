@@ -107,7 +107,7 @@ const Index = () => {
   const [playerName, setPlayerName] = useState(generateRandomPlayerName());
   const [joinCode, setJoinCode] = useState("");
   const [copied, setCopied] = useState(false);
-  const [audioSrc, setAudioSrc] = useState("/audio/futuristic-synthwave.mp3"); // New state for audio source
+  const [audioSrc, setAudioSrc] = useState("/audio/futuristic-synthwave.mp3");
 
   useEffect(() => {
     if (gameState === "menu") {
@@ -115,7 +115,7 @@ const Index = () => {
     } else if (gameState === "lobby") {
       setAudioSrc("/audio/cyberpunk-futuristic.mp3");
     } else if (gameState === "calibrating") {
-      setAudioSrc("");
+      setAudioSrc("/audio/cyberpunk-futuristic.mp3"); // même piste que le lobby, pas de coupure
     } else if (gameState === "playing") {
       setAudioSrc("/audio/cyberpunk-futuristic.mp3");
     }
@@ -667,6 +667,63 @@ const Index = () => {
                 details={antiCheatFinish.details}
                 onBackToMenu={handleLeaveGame}
               />
+            </motion.div>
+          )}
+
+        {/* ── Écran spectateur en fin de partie ── */}
+        {game?.status === "finished" &&
+          currentPlayer?.role === "spectator" && (
+            <motion.div
+              key="spectator-finished"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/95 backdrop-blur-sm"
+            >
+              <div className="fixed inset-0 pointer-events-none opacity-[0.03] bg-[repeating-linear-gradient(0deg,transparent,transparent_2px,rgba(0,255,255,0.5)_2px,rgba(0,255,255,0.5)_4px)]" />
+              <div className="relative z-10 flex flex-col items-center gap-6 px-6 text-center">
+                <motion.div
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", stiffness: 200, damping: 18, delay: 0.2 }}
+                  className="text-6xl"
+                >
+                  👁
+                </motion.div>
+                <motion.h1
+                  initial={{ y: -20, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ delay: 0.4 }}
+                  className="font-display text-4xl sm:text-5xl text-primary tracking-widest"
+                  style={{ textShadow: "0 0 30px rgba(0,255,255,0.5)" }}
+                >
+                  PARTIE TERMINÉE
+                </motion.h1>
+                <motion.p
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.6 }}
+                  className="font-mono text-muted-foreground"
+                >
+                  {winner
+                    ? <>Vainqueur : <span className="text-primary font-bold">{winner.player_name}</span></>
+                    : "Aucun vainqueur — partie annulée."}
+                </motion.p>
+                <motion.div
+                  initial={{ y: 20, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ delay: 0.9 }}
+                >
+                  <Button
+                    variant="cyber"
+                    size="lg"
+                    onClick={handleLeaveGame}
+                    className="ripple btn-glow"
+                  >
+                    RETOUR AU MENU
+                  </Button>
+                </motion.div>
+              </div>
             </motion.div>
           )}
 
