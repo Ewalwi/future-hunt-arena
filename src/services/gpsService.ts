@@ -218,7 +218,7 @@ export const checkProximityCapture = async (
   gameId: string,
   hunterId: string,
   hunterPosition: Position,
-  captureRadius: number = 5,
+  captureRadius: number = 2,
 ): Promise<{
   captured: boolean;
   preyId?: string;
@@ -240,7 +240,7 @@ export const checkProximityCapture = async (
 
     // ✅ SÉCURITÉ: Si ce n'est pas un chasseur, refuser
     if (hunterData.role !== "hunter") {
-      console.log("âš ï¸ Tentative de capture par un non-chasseur ignorée:", {
+      console.log("Tentative de capture par un non-chasseur ignorée:", {
         playerId: hunterId.substring(0, 8),
         role: hunterData.role,
       });
@@ -249,7 +249,7 @@ export const checkProximityCapture = async (
 
     // ✅ SÉCURITÉ: Si le chasseur n'est pas vivant, refuser
     if (hunterData.status !== "alive") {
-      console.log("âš ï¸ Chasseur non vivant tente de capturer:", {
+      console.log("❌ Chasseur non vivant tente de capturer:", {
         playerId: hunterId.substring(0, 8),
         status: hunterData.status,
       });
