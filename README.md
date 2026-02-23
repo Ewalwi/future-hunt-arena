@@ -225,6 +225,7 @@ Le jeu utilise les subscriptions Supabase pour :
 - Détection de vitesse anormale
 - Timestamps vérifiés
 - Permissions GPS strictes
+- 🎛️ Actions anti‑triche manuelles : l'hôte peut avertir/éliminer un joueur ou abandonner la partie depuis l'interface en jeu
 
 ### Recommandations
 - Ne partagez jamais vos clés API publiquement

@@ -47,6 +47,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AntiCheatOverlay, { useAntiCheatUI } from "./AntiCheatOverlay";
 import CyberpunkMap from "./CyberpunkMap";
 import GameDashboard from "./GameDashboard";
+import AntiCheatControlPanel from "./AntiCheatControlPanel";
 import GameNotifications, { useGameNotifications } from "./GameNotifications";
 import TrapSelector from "./TrapSelector";
 import { Button } from "./ui/button";
@@ -741,6 +742,9 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
         events={antiCheatEvents}
         onDismissWarning={dismissWarning}
       />
+
+      {/* panneau de contrôle visible uniquement par l'hôte */}
+      {multiplayer.isHost && <AntiCheatControlPanel />}
 
       <GameNotifications
         notifications={notifications}

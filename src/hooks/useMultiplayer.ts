@@ -34,6 +34,7 @@ import {
   startGpsInactivityWatch,
   stopGpsInactivityWatch,
   AntiCheatViolation,
+  reportViolation,
 } from "@/services/antiCheatService";
 import {
   Game,
@@ -1066,6 +1067,60 @@ export const useMultiplayer = () => {
     [game],
   );
 
+  /**
+   * Permet au host de déclencher manuellement une action anti‑cheat.
+   * Sévérité = warning|elimination|abort ; playerId peut être null pour l'abort.
+   */
+  const hostAntiCheatAction = useCallback(
+    async (
+      severity: "warning" | "elimination" | "abort",
+      playerId: string | null = null,
+      details = ""
+    ): Promise<boolean> => {
+      if (!game) return false;
+
+      // si élimination manuelle, mettre à jour le statut du joueur et terminer la partie si nécessaire
+      if (severity === "elimination" && playerId) {
+        try {
+          await supabase
+            .from("game_players")
+            .update({ status: "eliminated" })
+            .eq("id", playerId);
+
+          const target = players.find((p) => p.id === playerId);
+          if (target) {
+            if (target.role === "prey") {
+              const hunter = players.find(
+                (p) => p.role === "hunter" && p.status === "alive",
+              );
+              await finishGame(hunter?.id ?? null);
+            } else if (target.role === "hunter") {
+              const prey = players.find(
+                (p) => p.role === "prey" && p.status === "alive",
+              );
+              await finishGame(prey?.id ?? null);
+            }
+            // spectator elimination n'a pas d'effet sur la partie
+          }
+        } catch (err: any) {
+          console.error("Error applying manual elimination:", err);
+        }
+      }
+
+      const violation: AntiCheatViolation = {
+        type: "manual",
+        playerId,
+        gameId: game.id,
+        severity,
+        details: details || `Action manuelle du host (${severity})`,
+        timestamp: Date.now(),
+      };
+      await reportViolation(violation);
+      return true;
+    },
+    [game, players, finishGame]
+  );
+
   return {
     // State
     game,
@@ -1092,5 +1147,7 @@ export const useMultiplayer = () => {
     setPlayerRole,
     eliminateCurrentPlayer,
     reportAntiCheat,
+    // host can manually trigger anti-cheat actions
+    hostAntiCheatAction,
   };
 };
