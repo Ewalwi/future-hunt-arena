@@ -11,6 +11,11 @@ interface VictoryScreenProps {
   onBackToMenu: () => void;
   stats?: GameStats;
   playerRole?: "hunter" | "prey";
+  /** informations à afficher si la partie a été arrêtée par l'anti‑cheat */
+  antiCheatReport?: {
+    violationType?: string;
+    details?: string;
+  };
 }
 
 const VictoryScreen = ({
@@ -18,6 +23,7 @@ const VictoryScreen = ({
   onBackToMenu,
   stats,
   playerRole,
+  antiCheatReport,
 }: VictoryScreenProps) => {
   const { trigger } = useFeedback();
   const [badgesVisible, setBadgesVisible] = useState(false);
@@ -96,6 +102,26 @@ const VictoryScreen = ({
             {" "}a remporté la partie !
           </p>
         </motion.div>
+
+        {/* anti‑cheat abort notice */}
+        {antiCheatReport && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.6 }}
+            className="w-full mb-6 p-4 bg-red-900/30 border border-red-700/40 rounded-lg"
+          >
+            <p className="font-mono text-sm text-red-200">
+              Partie interrompue par le système anti-triche
+              {antiCheatReport.violationType && (
+                <span className="font-bold">({antiCheatReport.violationType.replace(/_/g, " ")})</span>
+              )}
+              {antiCheatReport.details && (
+                <><br />Détails: {antiCheatReport.details}</>
+              )}
+            </p>
+          </motion.div>
+        )}
 
         {/* Stats Grid */}
         {stats && (

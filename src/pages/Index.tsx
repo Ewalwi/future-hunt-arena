@@ -650,9 +650,10 @@ const Index = () => {
           </motion.div>
         )}
 
-        {/* ── Écran anti-triche (prioritaire sur Victory/Defeat) ── */}
+        {/* ── Écran anti-triche pour le joueur responsable ── */}
         {game?.status === "finished" &&
           antiCheatFinish &&
+          antiCheatFinish.isCheater &&
           currentPlayer?.role !== "spectator" && (
             <motion.div
               key="anticheat"
@@ -662,7 +663,7 @@ const Index = () => {
               className="relative z-50"
             >
               <CheaterDetectedScreen
-                isCheater={antiCheatFinish.isCheater}
+                isCheater={true}
                 violationType={antiCheatFinish.violationType}
                 details={antiCheatFinish.details}
                 onBackToMenu={handleLeaveGame}
@@ -670,11 +671,12 @@ const Index = () => {
             </motion.div>
           )}
 
-        {/* ── Écrans Victory / Defeat normaux ── */}
+        {/* ── Écrans Victory / Defeat normaux (modifiable si abort par anti-cheat) ── */}
         {game?.status === "finished" &&
           winner &&
-          !antiCheatFinish &&
-          currentPlayer?.role !== "spectator" && (
+          currentPlayer?.role !== "spectator" &&
+          // don't show normal screens if this player is the cheater responsible
+          !(antiCheatFinish && antiCheatFinish.isCheater) && (
             <motion.div
               key="finished"
               initial={{ opacity: 0, scale: 0.8 }}
@@ -688,6 +690,14 @@ const Index = () => {
                   stats={gameStats.stats}
                   playerRole={
                     currentPlayer?.role as "hunter" | "prey" | undefined
+                  }
+                  antiCheatReport={
+                    antiCheatFinish && !antiCheatFinish.isCheater
+                      ? {
+                          violationType: antiCheatFinish.violationType,
+                          details: antiCheatFinish.details,
+                        }
+                      : undefined
                   }
                 />
               ) : (

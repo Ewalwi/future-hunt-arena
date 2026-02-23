@@ -46,14 +46,16 @@ export type AntiCheatViolationType =
   | "speed_hack"
   | "gps_inactive"
   | "out_of_zone"
-  | "impossible_distance"; // NEW: joueurs trop éloignés l'un de l'autre
+  | "impossible_distance" // joueurs trop éloignés l'un de l'autre
+  | "manual"; // action déclenchée manuellement par le host
 
 export interface AntiCheatViolation {
   type: AntiCheatViolationType;
-  playerId: string;
+  /** joueur ciblé (peut être vide pour les aborts généraux) */
+  playerId: string | null;
   gameId: string;
   details: string;
-  severity: "warning" | "elimination" | "abort"; // NEW: abort = fin de partie immédiate
+  severity: "warning" | "elimination" | "abort"; // abort = fin de partie immédiate
   timestamp: number;
 }
 
@@ -278,6 +280,8 @@ export const checkInterPlayerDistances = async (
       .select("id, player_name, latitude, longitude, role, status")
       .eq("game_id", gameId)
       .eq("status", "alive")
+      // spectators ne participent pas aux vérifications anti‑cheat
+      .neq("role", "spectator")
       .not("latitude", "is", null)
       .not("longitude", "is", null);
 
@@ -390,8 +394,9 @@ export const cleanupPlayerAntiCheat = (playerId: string): void => {
  */
 export const reportViolation = async (violation: AntiCheatViolation): Promise<void> => {
   try {
+    const shortId = violation.playerId ? violation.playerId.substring(0, 8) : "<none>";
     console.warn(`🚨 [ANTI-CHEAT] ${violation.type} — ${violation.severity}:`, {
-      playerId: violation.playerId.substring(0, 8),
+      playerId: shortId,
       details: violation.details,
     });
 
@@ -404,6 +409,7 @@ export const reportViolation = async (violation: AntiCheatViolation): Promise<vo
       gps_inactive: "GPS inactif",
       out_of_zone: "Position hors zone",
       impossible_distance: "Distance impossible entre joueurs",
+      manual: "Action du host",
     };
 
     const label = typeLabels[violation.type] ?? violation.type;
@@ -425,7 +431,7 @@ export const reportViolation = async (violation: AntiCheatViolation): Promise<vo
     // Créer l'event visible par tous les joueurs en temps réel
     await supabase.from("game_events").insert({
       game_id: violation.gameId,
-      player_id: violation.playerId,
+      player_id: violation.playerId || null,
       event_type: eventType,
       message: publicMessage,
       data: {
@@ -435,6 +441,15 @@ export const reportViolation = async (violation: AntiCheatViolation): Promise<vo
         timestamp: violation.timestamp,
       },
     });
+
+    // Si la sévérité est "elimination" et que l'événement cible un joueur,
+    // on met également à jour son statut côté base.
+    if (violation.severity === "elimination" && violation.playerId) {
+      await supabase
+        .from("game_players")
+        .update({ status: "eliminated" })
+        .eq("id", violation.playerId);
+    }
 
     // Pour les violations "abort" : terminer la partie sans vainqueur directement
     if (violation.severity === "abort") {
@@ -456,6 +471,32 @@ export const reportViolation = async (violation: AntiCheatViolation): Promise<vo
   } catch (err) {
     console.error("❌ Erreur lors du rapport de violation:", err);
   }
+};
+
+// -----------------------------------------------------------------------------
+// 5.1 UTILITÉ HÔTE - ACTIONS MANUELLES
+// -----------------------------------------------------------------------------
+
+/**
+ * Permet au host d'ordonner une sanction manuelle (avertissement, élimination, abort).
+ * Les règles sont les mêmes que pour les violations automatiques, l'événement est
+ * simplement flaggé avec un type `manual` et enregistré via reportViolation().
+ */
+export const hostManualAction = async (
+  gameId: string,
+  severity: "warning" | "elimination" | "abort",
+  playerId: string | null,
+  details: string = "Action manuelle du host"
+): Promise<void> => {
+  const violation: AntiCheatViolation = {
+    type: "manual",
+    playerId,
+    gameId,
+    details,
+    severity,
+    timestamp: Date.now(),
+  };
+  await reportViolation(violation);
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

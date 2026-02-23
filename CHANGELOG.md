@@ -84,6 +84,10 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### 🔄 Modifié
 
+#### ⚙️ Anti‑triche
+- Le host peut maintenant déclencher manuellement toutes les sanctions de l'anti‑cheat : avertissement, élimination d'un joueur ou annulation de la partie. Un panneau de contrôle est affiché en jeu pour l'hôte.
+
+
 #### Composant LiveGame.tsx
 - Intégration du hook `useFeedback`
 - Feedback sonore et visuel pour :
