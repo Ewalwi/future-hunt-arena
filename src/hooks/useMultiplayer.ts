@@ -623,18 +623,21 @@ export const useMultiplayer = () => {
           { reason, source },
         );
 
-        // If prey was eliminated, the hunter wins
+        // Terminer la partie selon le rôle éliminé
         if (currentPlayer.role === "prey") {
+          // La proie triche ou est capturée → le chasseur gagne
           const hunter = players.find(
             (p) => p.role === "hunter" && p.status === "alive",
           );
-          if (hunter) {
-            await finishGame(hunter.id);
-          } else {
-            // Or if no hunters left, just end it
-            await finishGame(null);
-          }
+          await finishGame(hunter?.id ?? null);
+        } else if (currentPlayer.role === "hunter") {
+          // Le chasseur triche → la proie gagne
+          const prey = players.find(
+            (p) => p.role === "prey" && p.status === "alive",
+          );
+          await finishGame(prey?.id ?? null);
         }
+        // Spectateur éliminé → pas d'impact sur la partie
 
         return true;
       } catch (err: any) {
@@ -672,13 +675,24 @@ export const useMultiplayer = () => {
       );
 
       if (!antiCheatResult.valid && antiCheatResult.violation) {
-        if (antiCheatResult.violation.severity === "elimination") {
-          console.warn("🚨 Élimination anti-cheat:", antiCheatResult.violation.details);
-          await eliminateCurrentPlayer(`Anti-cheat: ${antiCheatResult.violation.type}`);
+        const { severity, type, details } = antiCheatResult.violation;
+
+        if (severity === "abort") {
+          // La partie a déjà été stoppée en DB par reportViolation.
+          // On n'a rien d'autre à faire côté client : le realtime onGameUpdate
+          // va passer game.status à "finished" pour tout le monde.
+          console.warn("🛑 Partie annulée par anti-cheat (abort):", details);
           return;
         }
-        // Avertissement simple : on bloque juste la mise à jour de position
-        console.warn("⚠️ Anti-cheat warning:", antiCheatResult.violation.details);
+
+        if (severity === "elimination") {
+          console.warn("🚨 Élimination anti-cheat:", details);
+          await eliminateCurrentPlayer(`Anti-cheat: ${type}`, "anticheat");
+          return;
+        }
+
+        // severity === "warning" : bloquer la mise à jour de position uniquement
+        console.warn("⚠️ Anti-cheat warning:", details);
         return;
       }
       // ─────────────────────────────────────────────────────────

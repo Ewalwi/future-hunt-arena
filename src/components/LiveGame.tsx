@@ -44,6 +44,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AntiCheatOverlay, { useAntiCheatUI } from "./AntiCheatOverlay";
 import CyberpunkMap from "./CyberpunkMap";
 import GameDashboard from "./GameDashboard";
 import GameNotifications, { useGameNotifications } from "./GameNotifications";
@@ -75,6 +76,7 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
   const multiplayer = useMultiplayerContext();
   const { notifications, addNotification, dismissNotification } =
     useGameNotifications();
+  const { antiCheatEvents, pushAntiCheatEvent, dismissWarning } = useAntiCheatUI();
 
   const {
     game,
@@ -163,8 +165,13 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     addNotificationRef.current = addNotification;
   });
 
-  // When new game events arrive we mirror them as UI notifications. events
-  // with an "anticheat" prefix are highlighted and their title changed.
+  // Référence stable vers pushAntiCheatEvent pour les closures
+  const pushAntiCheatRef = useRef(pushAntiCheatEvent);
+  useEffect(() => { pushAntiCheatRef.current = pushAntiCheatEvent; });
+
+  // Quand de nouveaux events arrivent via realtime, les router vers le bon système UI.
+  // — Events anticheat → AntiCheatOverlay (overlay/toast dédié)
+  // — Autres events → GameNotifications (toasts standards)
   useEffect(() => {
     if (events.length === 0) return;
 
@@ -172,37 +179,57 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
       if (seenEventIdsRef.current.has(e.id)) return;
       seenEventIdsRef.current.add(e.id);
 
+      // ── Events anti-cheat : routing vers l'overlay dédié ──────────────
+      if (
+        e.event_type === "anticheat_warning" ||
+        e.event_type === "anticheat_elimination" ||
+        e.event_type === "anticheat_abort"
+      ) {
+        pushAntiCheatRef.current({
+          id: e.id,
+          event_type: e.event_type,
+          message: e.message,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          data: (e as any).data ?? null,
+          created_at: e.created_at,
+        });
+        return; // Ne pas aussi afficher dans les toasts normaux
+      }
+
+      // ── Events de jeu standard ────────────────────────────────────────
       let title = "Manhunt";
       let type: "info" | "success" | "warning" | "danger" = "info";
 
-      if (e.event_type.startsWith("anticheat")) {
-        title = "ANTI‑TRICHE";
-        type = "danger";
-      } else {
-        switch (e.event_type) {
-          case "player_eliminated":
-            type = "danger";
-            title = "Élimination";
-            break;
-          case "prey_captured":
-            type = "success";
-            title = "Capture";
-            break;
-          case "trap_triggered":
-            type = "warning";
-            title = "Piège";
-            break;
-          default:
-            type = "info";
-            title = "Info";
-        }
+      switch (e.event_type) {
+        case "player_eliminated":
+          type = "danger";
+          title = "Élimination";
+          break;
+        case "prey_captured":
+          type = "success";
+          title = "Capture";
+          break;
+        case "trap_triggered":
+          type = "warning";
+          title = "Piège";
+          if (isPrey && currentPlayer) {
+            try { gameStats?.recordTrapCaught(); } catch (_) { /* ignore */ }
+          }
+          break;
+        case "game_started":
+          type = "success";
+          title = "Début !";
+          break;
+        case "game_finished":
+          type = "info";
+          title = "Fin de partie";
+          break;
+        default:
+          type = "info";
+          title = "Info";
       }
 
-      addNotification(
-        type,
-        title,
-        e.message,
-      );
+      addNotification(type, title, e.message);
     });
   }, [events, addNotification]);
 
@@ -279,7 +306,7 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
       addNotificationRef.current(
         "danger",
         "ANTI‑TRICHE",
-        `Vous avez été éliminé(e) : ${reason}`,
+        `Vous avez été éliminé(e): ${reason}`,
       );
       // The game should transition to the DefeatScreen via the state change
     };
@@ -709,6 +736,12 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
 
   return (
     <div className="min-h-screen h-screen relative overflow-hidden bg-background">
+      {/* Overlay anti-triche — visible par tous les joueurs en temps réel */}
+      <AntiCheatOverlay
+        events={antiCheatEvents}
+        onDismissWarning={dismissWarning}
+      />
+
       <GameNotifications
         notifications={notifications}
         onDismiss={dismissNotification}
@@ -781,17 +814,40 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
             )}
             {events.map((e) => {
               const time = new Date(e.created_at).toLocaleTimeString();
-              const isAnti = e.event_type.startsWith("anticheat");
+              const isAbort = e.event_type === "anticheat_abort";
+              const isElim = e.event_type === "anticheat_elimination";
+              const isWarn = e.event_type === "anticheat_warning";
+              const isAnti = isAbort || isElim || isWarn;
+
               return (
                 <div
                   key={e.id}
-                  className={`text-xs font-mono break-words ${
-                    isAnti ? "text-destructive" : "text-foreground"
+                  className={`rounded-lg px-3 py-2 border text-xs font-mono break-words ${
+                    isAbort
+                      ? "bg-red-950/60 border-red-700/50 text-red-400"
+                      : isElim
+                        ? "bg-red-950/40 border-red-800/40 text-red-300"
+                        : isWarn
+                          ? "bg-orange-950/40 border-orange-700/40 text-orange-300"
+                          : "bg-card/40 border-muted/20 text-foreground"
                   }`}
                 >
-                  <span className="uppercase mr-1">{time}</span>
-                  {isAnti && "🔒 "}
-                  {e.message}
+                  <div className="flex items-start gap-2">
+                    <span className="text-[10px] text-muted-foreground/60 flex-shrink-0 pt-0.5">
+                      {time}
+                    </span>
+                    <span className="flex-1 leading-relaxed">
+                      {isAbort && <span className="mr-1">🛋️</span>}
+                      {isElim && <span className="mr-1">🔒</span>}
+                      {isWarn && <span className="mr-1">⚠️</span>}
+                      {e.message}
+                    </span>
+                  </div>
+                  {isAnti && (e as { data?: { details?: string } }).data?.details && (
+                    <p className="mt-1 ml-12 text-[10px] opacity-60 leading-relaxed">
+                      {(e as { data?: { details?: string } }).data?.details}
+                    </p>
+                  )}
                 </div>
               );
             })}
@@ -1175,12 +1231,6 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     </div>
   );
 };
-
-function getDirectionLabel(degrees: number): string {
-  const directions = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
-  const index = Math.round(((degrees + 22.5) % 360) / 45);
-  return directions[index % 8];
-}
 
 function getTrapIcon(trapType: string): string {
   const icons: Record<string, string> = {

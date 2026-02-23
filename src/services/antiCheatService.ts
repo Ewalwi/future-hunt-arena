@@ -3,10 +3,10 @@
  * Anti-Cheat Service - Future Hunt Arena
  *
  * Détecte et sanctionne les comportements frauduleux :
- * 1. Téléportation / position géographique incohérente (ex: joueur en Asie alors que la partie est à Toulouse)
+ * 1. Téléportation / vitesse impossible (speed-hack)
  * 2. Inactivité GPS (téléphone éteint pendant le tracking)
- * 3. Vitesse de déplacement impossible (speed-hack)
- * 4. Positions invalides / hors zone autorisée
+ * 3. Position hors zone autorisée au démarrage
+ * 4. Distance inter-joueurs > 20 km (partie impossible / fausse position)
  */
 
 import { supabase } from "@/integrations/supabase/client";
@@ -17,36 +17,43 @@ import { calculateDistance, Position } from "./gpsService";
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Rayon maximal (mètres) autour du centre de partie où un joueur peut se trouver au démarrage */
-const MAX_START_DISTANCE_METERS = 2000; // 2 km
+const MAX_START_DISTANCE_METERS = 2000;
 
-/** Vitesse humaine maximale raisonnable en m/s (environ 36 km/h — sprint rapide) */
+/** Vitesse humaine maximale raisonnable en m/s (~36 km/h — sprint élite) */
 const MAX_HUMAN_SPEED_MS = 10;
 
-/** Délai max sans mise à jour GPS avant de considérer le joueur comme inactif (ms) */
-const MAX_GPS_INACTIVITY_MS = 45_000; // 45 secondes
+/** Délai max sans mise à jour GPS avant inactivité (ms) */
+const MAX_GPS_INACTIVITY_MS = 45_000;
 
-/** Intervalle de vérification de l'activité GPS (ms) */
-const GPS_INACTIVITY_CHECK_INTERVAL_MS = 15_000; // 15 secondes
+/** Intervalle de vérification de l'inactivité GPS (ms) */
+const GPS_INACTIVITY_CHECK_INTERVAL_MS = 15_000;
 
 /** Nombre d'avertissements avant élimination automatique */
 const MAX_WARNINGS_BEFORE_ELIMINATION = 3;
+
+/**
+ * Distance max entre deux joueurs actifs (mètres).
+ * Au-delà, la partie est stoppée : configuration impossible ou fausse position.
+ */
+export const MAX_INTER_PLAYER_DISTANCE_METERS = 20_000; // 20 km
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type AntiCheatViolationType =
-  | "teleportation"       // Position incohérente avec la partie
-  | "speed_hack"          // Déplacement trop rapide
-  | "gps_inactive"        // GPS éteint / pas de mise à jour
-  | "out_of_zone";        // Hors de la zone de jeu au démarrage
+  | "teleportation"
+  | "speed_hack"
+  | "gps_inactive"
+  | "out_of_zone"
+  | "impossible_distance"; // NEW: joueurs trop éloignés l'un de l'autre
 
 export interface AntiCheatViolation {
   type: AntiCheatViolationType;
   playerId: string;
   gameId: string;
   details: string;
-  severity: "warning" | "elimination";
+  severity: "warning" | "elimination" | "abort"; // NEW: abort = fin de partie immédiate
   timestamp: number;
 }
 
@@ -90,15 +97,7 @@ const getPlayerState = (playerId: string): PlayerTrackingState => {
 // 1. VÉRIFICATION DE LA ZONE AU DÉMARRAGE
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Calcule le centre géographique d'une partie en se basant sur les positions
- * des joueurs déjà enregistrées en base, ou sur le premier joueur qui rejoint.
- *
- * Appelé au moment où le host démarre la partie.
- */
-export const computeGameZone = async (
-  gameId: string
-): Promise<GameZone | null> => {
+export const computeGameZone = async (gameId: string): Promise<GameZone | null> => {
   try {
     const { data, error } = await supabase
       .from("game_players")
@@ -112,11 +111,9 @@ export const computeGameZone = async (
       return null;
     }
 
-    // Centre = moyenne des positions
     const avgLat = data.reduce((s, p) => s + (p.latitude ?? 0), 0) / data.length;
     const avgLon = data.reduce((s, p) => s + (p.longitude ?? 0), 0) / data.length;
 
-    // Rayon = distance max * 1.5 + 500m de marge
     let maxDist = 0;
     for (const p of data) {
       const d = calculateDistance(avgLat, avgLon, p.latitude ?? 0, p.longitude ?? 0);
@@ -124,7 +121,6 @@ export const computeGameZone = async (
     }
 
     const radius = Math.max(maxDist * 1.5 + 500, MAX_START_DISTANCE_METERS);
-
     const zone: GameZone = { centerLat: avgLat, centerLon: avgLon, radiusMeters: radius };
 
     console.log("🗺️ Zone de jeu calculée:", {
@@ -132,7 +128,6 @@ export const computeGameZone = async (
       radiusKm: (radius / 1000).toFixed(2),
     });
 
-    // Sauvegarder la zone dans la table games (colonnes optionnelles)
     await supabase
       .from("games")
       .update({
@@ -149,17 +144,12 @@ export const computeGameZone = async (
   }
 };
 
-/**
- * Vérifie qu'un joueur se trouve dans la zone autorisée au démarrage.
- * Si la partie n'a pas encore de zone, en calcule une et la sauvegarde.
- */
 export const validatePlayerStartPosition = async (
   playerId: string,
   gameId: string,
   position: Position
 ): Promise<AntiCheatResult> => {
   try {
-    // Récupérer la zone depuis la DB
     const { data: gameData } = await supabase
       .from("games")
       .select("zone_center_lat, zone_center_lon, zone_radius_meters")
@@ -168,11 +158,7 @@ export const validatePlayerStartPosition = async (
 
     let zone: GameZone | null = null;
 
-    if (
-      gameData &&
-      (gameData as any).zone_center_lat != null &&
-      (gameData as any).zone_center_lon != null
-    ) {
+    if (gameData && (gameData as any).zone_center_lat != null && (gameData as any).zone_center_lon != null) {
       zone = {
         centerLat: (gameData as any).zone_center_lat,
         centerLon: (gameData as any).zone_center_lon,
@@ -180,12 +166,10 @@ export const validatePlayerStartPosition = async (
       };
     }
 
-    // Pas de zone définie : créer à partir des positions actuelles
     if (!zone) {
       zone = await computeGameZone(gameId);
     }
 
-    // Si toujours pas de zone (premier joueur), accepter et enregistrer
     if (!zone) {
       console.log("ℹ️ Pas de zone définie, position acceptée comme référence.");
       return { valid: true };
@@ -203,31 +187,24 @@ export const validatePlayerStartPosition = async (
         type: "out_of_zone",
         playerId,
         gameId,
-        details: `Joueur à ${Math.round(distanceToCenter / 1000)}km du centre de la partie (zone autorisée: ${Math.round(zone.radiusMeters / 1000)}km)`,
+        details: `Joueur à ${Math.round(distanceToCenter / 1000)}km du centre (zone max: ${Math.round(zone.radiusMeters / 1000)}km)`,
         severity: "elimination",
         timestamp: Date.now(),
       };
-
-      await reportViolation(violation);
-
       return { valid: false, violation };
     }
 
     return { valid: true };
   } catch (err) {
     console.error("❌ Erreur validation position de départ:", err);
-    return { valid: true }; // fail-open en cas d'erreur réseau
+    return { valid: true };
   }
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. VÉRIFICATION DE LA VITESSE (SPEED-HACK / TÉLÉPORTATION)
+// 2. VÉRIFICATION DE VITESSE (SPEED-HACK)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Compare la nouvelle position avec la précédente.
- * Détecte les déplacements impossibles à pied.
- */
 export const validatePositionSpeed = (
   playerId: string,
   newPosition: Position
@@ -235,7 +212,6 @@ export const validatePositionSpeed = (
   const state = getPlayerState(playerId);
 
   if (!state.lastPosition) {
-    // Première position : l'enregistrer
     state.lastPosition = newPosition;
     state.lastUpdateAt = Date.now();
     return { valid: true };
@@ -243,10 +219,7 @@ export const validatePositionSpeed = (
 
   const timeDeltaMs = newPosition.timestamp - state.lastPosition.timestamp;
 
-  // Ignorer les mises à jour trop proches dans le temps (< 1s)
-  if (timeDeltaMs < 1000) {
-    return { valid: true };
-  }
+  if (timeDeltaMs < 1000) return { valid: true };
 
   const distanceMeters = calculateDistance(
     state.lastPosition.latitude,
@@ -258,54 +231,96 @@ export const validatePositionSpeed = (
   const speedMs = distanceMeters / (timeDeltaMs / 1000);
 
   if (speedMs > MAX_HUMAN_SPEED_MS) {
-    // Tolérer si l'intervalle est très long (reconnexion après absence)
     const timeDeltaMinutes = timeDeltaMs / 60_000;
     if (timeDeltaMinutes > 5) {
-      // Plus de 5 min d'absence : on réinitialise sans pénalité
+      // Reconnexion longue : réinitialiser sans pénalité
       state.lastPosition = newPosition;
       state.lastUpdateAt = Date.now();
       return { valid: true };
     }
 
+    state.warningCount++;
+
     const violation: AntiCheatViolation = {
       type: "speed_hack",
       playerId,
-      gameId: "", // sera rempli par l'appelant
-      details: `Vitesse impossible: ${speedMs.toFixed(1)} m/s (${(speedMs * 3.6).toFixed(1)} km/h) sur ${distanceMeters.toFixed(0)}m en ${(timeDeltaMs / 1000).toFixed(1)}s`,
-      severity: "warning",
+      gameId: "",
+      details: `Vitesse impossible: ${speedMs.toFixed(1)} m/s (${(speedMs * 3.6).toFixed(1)} km/h) sur ${distanceMeters.toFixed(0)}m en ${(timeDeltaMs / 1000).toFixed(1)}s. Avertissement ${state.warningCount}/${MAX_WARNINGS_BEFORE_ELIMINATION}`,
+      severity: state.warningCount >= MAX_WARNINGS_BEFORE_ELIMINATION ? "elimination" : "warning",
       timestamp: Date.now(),
     };
 
-    state.warningCount++;
-
-    if (state.warningCount >= MAX_WARNINGS_BEFORE_ELIMINATION) {
-      violation.severity = "elimination";
-    }
-
-    // Ne pas mettre à jour la position en cas de violation
     return { valid: false, violation };
   }
 
-  // Position valide : mettre à jour l'état
   state.lastPosition = newPosition;
   state.lastUpdateAt = Date.now();
-
   return { valid: true };
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 3. SURVEILLANCE DE L'INACTIVITÉ GPS
+// 3. VÉRIFICATION DISTANCE INTER-JOUEURS (NOUVEAU)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Démarre la surveillance d'inactivité GPS pour un joueur.
- * Si le joueur ne met pas à jour sa position pendant MAX_GPS_INACTIVITY_MS,
- * une violation est déclenchée.
+ * Vérifie que tous les joueurs actifs sont à moins de MAX_INTER_PLAYER_DISTANCE_METERS
+ * les uns des autres. Si ce n'est pas le cas, la partie est abandonnée immédiatement.
  *
- * @param playerId - ID du joueur
- * @param gameId - ID de la partie
- * @param onViolation - Callback appelé en cas d'inactivité détectée
+ * À appeler après chaque mise à jour de position (throttlé côté appelant).
  */
+export const checkInterPlayerDistances = async (
+  gameId: string,
+  currentPlayerId: string
+): Promise<AntiCheatResult> => {
+  try {
+    const { data: players, error } = await supabase
+      .from("game_players")
+      .select("id, player_name, latitude, longitude, role, status")
+      .eq("game_id", gameId)
+      .eq("status", "alive")
+      .not("latitude", "is", null)
+      .not("longitude", "is", null);
+
+    if (error || !players || players.length < 2) return { valid: true };
+
+    // Vérifier toutes les paires
+    for (let i = 0; i < players.length; i++) {
+      for (let j = i + 1; j < players.length; j++) {
+        const a = players[i];
+        const b = players[j];
+
+        if (!a.latitude || !a.longitude || !b.latitude || !b.longitude) continue;
+
+        const dist = calculateDistance(a.latitude, a.longitude, b.latitude, b.longitude);
+
+        if (dist > MAX_INTER_PLAYER_DISTANCE_METERS) {
+          const distKm = (dist / 1000).toFixed(1);
+          const violation: AntiCheatViolation = {
+            type: "impossible_distance",
+            playerId: currentPlayerId,
+            gameId,
+            details: `Distance impossible entre ${a.player_name} et ${b.player_name}: ${distKm} km (max: ${MAX_INTER_PLAYER_DISTANCE_METERS / 1000} km). Partie annulée.`,
+            severity: "abort",
+            timestamp: Date.now(),
+          };
+
+          console.warn("🚨 Distance inter-joueurs impossible:", violation.details);
+          return { valid: false, violation };
+        }
+      }
+    }
+
+    return { valid: true };
+  } catch (err) {
+    console.error("❌ Erreur vérification distance inter-joueurs:", err);
+    return { valid: true }; // fail-open
+  }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 4. SURVEILLANCE GPS INACTIVITÉ
+// ─────────────────────────────────────────────────────────────────────────────
+
 export const startGpsInactivityWatch = (
   playerId: string,
   gameId: string,
@@ -313,7 +328,6 @@ export const startGpsInactivityWatch = (
 ): void => {
   const state = getPlayerState(playerId);
 
-  // Nettoyer l'ancien timer
   if (state.inactivityTimerId !== null) {
     clearInterval(state.inactivityTimerId);
   }
@@ -332,36 +346,26 @@ export const startGpsInactivityWatch = (
         type: "gps_inactive",
         playerId,
         gameId,
-        details: `GPS inactif depuis ${inactiveSeconds}s (max autorisé: ${MAX_GPS_INACTIVITY_MS / 1000}s). Avertissement ${state.warningCount}/${MAX_WARNINGS_BEFORE_ELIMINATION}`,
+        details: `GPS inactif depuis ${inactiveSeconds}s (max: ${MAX_GPS_INACTIVITY_MS / 1000}s). Avertissement ${state.warningCount}/${MAX_WARNINGS_BEFORE_ELIMINATION}`,
         severity: state.warningCount >= MAX_WARNINGS_BEFORE_ELIMINATION ? "elimination" : "warning",
         timestamp: now,
       };
 
       await reportViolation(violation);
       onViolation(violation);
-
-      // Réinitialiser le compteur de temps pour ne pas spammer
       state.lastUpdateAt = now;
     }
   }, GPS_INACTIVITY_CHECK_INTERVAL_MS);
 
   state.inactivityTimerId = timerId;
-
   console.log(`🔍 Surveillance GPS inactivité démarrée pour ${playerId.substring(0, 8)}`);
 };
 
-/**
- * Met à jour l'horodatage de la dernière activité GPS.
- * À appeler à chaque mise à jour de position valide.
- */
 export const pingGpsActivity = (playerId: string): void => {
   const state = getPlayerState(playerId);
   state.lastUpdateAt = Date.now();
 };
 
-/**
- * Arrête la surveillance d'inactivité GPS pour un joueur.
- */
 export const stopGpsInactivityWatch = (playerId: string): void => {
   const state = playerStates.get(playerId);
   if (state?.inactivityTimerId !== null) {
@@ -371,38 +375,59 @@ export const stopGpsInactivityWatch = (playerId: string): void => {
   }
 };
 
-/**
- * Nettoie complètement l'état anti-cheat d'un joueur (départ, fin de partie).
- */
 export const cleanupPlayerAntiCheat = (playerId: string): void => {
   stopGpsInactivityWatch(playerId);
   playerStates.delete(playerId);
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 4. RAPPORT DE VIOLATIONS
+// 5. RAPPORT DE VIOLATIONS + FIN DE PARTIE
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Enregistre une violation en base de données et crée un événement de jeu.
+ * Enregistre une violation en base + crée un event visible par TOUS les joueurs.
+ * Pour les violations "abort", stoppe la partie directement via Supabase.
  */
 export const reportViolation = async (violation: AntiCheatViolation): Promise<void> => {
   try {
-    console.warn(`🚨 Anti-cheat violation [${violation.type}] - ${violation.severity}:`, {
+    console.warn(`🚨 [ANTI-CHEAT] ${violation.type} — ${violation.severity}:`, {
       playerId: violation.playerId.substring(0, 8),
       details: violation.details,
     });
 
     if (!violation.gameId) return;
 
-    // Insérer un événement visible par tous les joueurs
+    // Messages lisibles selon le type
+    const typeLabels: Record<AntiCheatViolationType, string> = {
+      teleportation: "Téléportation détectée",
+      speed_hack: "Vitesse impossible",
+      gps_inactive: "GPS inactif",
+      out_of_zone: "Position hors zone",
+      impossible_distance: "Distance impossible entre joueurs",
+    };
+
+    const label = typeLabels[violation.type] ?? violation.type;
+
+    let publicMessage: string;
+    let eventType: string;
+
+    if (violation.severity === "abort") {
+      publicMessage = `🚨 PARTIE ANNULÉE — ${label}. ${violation.details}`;
+      eventType = "anticheat_abort";
+    } else if (violation.severity === "elimination") {
+      publicMessage = `🔒 ANTI-TRICHE — Joueur éliminé : ${label}.`;
+      eventType = "anticheat_elimination";
+    } else {
+      publicMessage = `⚠️ ANTI-TRICHE — Comportement suspect : ${label}.`;
+      eventType = "anticheat_warning";
+    }
+
+    // Créer l'event visible par tous les joueurs en temps réel
     await supabase.from("game_events").insert({
       game_id: violation.gameId,
       player_id: violation.playerId,
-      event_type: "anti_cheat_violation",
-      message: violation.severity === "elimination"
-        ? `🚨 Un joueur a été détecté en train de tricher et a été éliminé !`
-        : `⚠️ Comportement suspect détecté (${violation.type})`,
+      event_type: eventType,
+      message: publicMessage,
       data: {
         violation_type: violation.type,
         details: violation.details,
@@ -410,36 +435,49 @@ export const reportViolation = async (violation: AntiCheatViolation): Promise<vo
         timestamp: violation.timestamp,
       },
     });
+
+    // Pour les violations "abort" : terminer la partie sans vainqueur directement
+    if (violation.severity === "abort") {
+      console.warn("🛑 Arrêt de partie par anti-cheat (abort)...");
+
+      await supabase
+        .from("games")
+        .update({ status: "finished", winner_id: null })
+        .eq("id", violation.gameId)
+        .eq("status", "playing"); // seulement si encore en cours
+
+      await supabase
+        .from("game_players")
+        .update({ status: "eliminated" })
+        .eq("game_id", violation.gameId);
+
+      console.warn("🛑 Partie arrêtée par anti-cheat.");
+    }
   } catch (err) {
     console.error("❌ Erreur lors du rapport de violation:", err);
   }
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 5. VÉRIFICATION COMPLÈTE (appelée à chaque updatePosition)
+// 6. VÉRIFICATION COMPLÈTE (point d'entrée principal)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Point d'entrée unique : exécute toutes les vérifications anti-cheat
- * sur une mise à jour de position.
- *
- * @returns `{ valid: true }` si tout est OK,
- *          `{ valid: false, violation }` si une anomalie est détectée.
- */
+// Throttle pour la vérification de distance inter-joueurs (max 1x / 10s)
+const lastDistanceCheckAt = new Map<string, number>();
+
 export const runAntiCheatChecks = async (
   playerId: string,
   gameId: string,
   newPosition: Position,
   isGameStarting: boolean = false
 ): Promise<AntiCheatResult> => {
-  // 1. Vérification de zone (seulement au démarrage ou sur les premières positions)
+
+  // 1. Vérification de zone au démarrage
   if (isGameStarting) {
     const zoneResult = await validatePlayerStartPosition(playerId, gameId, newPosition);
-    if (!zoneResult.valid) {
-      if (zoneResult.violation) {
-        zoneResult.violation.gameId = gameId;
-        await reportViolation(zoneResult.violation);
-      }
+    if (!zoneResult.valid && zoneResult.violation) {
+      zoneResult.violation.gameId = gameId;
+      await reportViolation(zoneResult.violation);
       return zoneResult;
     }
   }
@@ -452,7 +490,19 @@ export const runAntiCheatChecks = async (
     return speedResult;
   }
 
-  // 3. Mettre à jour l'horodatage d'activité GPS
+  // 3. Vérification distance inter-joueurs (throttlé : 1 fois par 10 secondes par game)
+  const lastCheck = lastDistanceCheckAt.get(gameId) ?? 0;
+  const now = Date.now();
+  if (now - lastCheck > 10_000) {
+    lastDistanceCheckAt.set(gameId, now);
+    const distResult = await checkInterPlayerDistances(gameId, playerId);
+    if (!distResult.valid && distResult.violation) {
+      await reportViolation(distResult.violation);
+      return distResult;
+    }
+  }
+
+  // 4. Mettre à jour l'horodatage d'activité GPS
   pingGpsActivity(playerId);
 
   return { valid: true };

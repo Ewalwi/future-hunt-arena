@@ -1,5 +1,6 @@
-﻿import BackgroundMusic from "@/components/BackgroundMusic"; // Added import
+﻿import BackgroundMusic from "@/components/BackgroundMusic";
 import CalibrationCountdown from "@/components/CalibrationCountdown";
+import CheaterDetectedScreen from "@/components/CheaterDetectedScreen";
 import DefeatScreen from "@/components/DefeatScreen";
 import GameLobby from "@/components/GameLobby";
 import GameSettingsDialog, {
@@ -215,12 +216,6 @@ const Index = () => {
     setGameState("menu");
   };
 
-  const handleReplay = async () => {
-    // Reset game stats and restart the game
-    gameStats.resetStats();
-    setGameState("calibrating");
-  };
-
   const handleSaveSettings = () => {
     // Here, you could also update the game settings on the server via the multiplayer hook
     toast.success("Paramètres de la partie sauvegardés !");
@@ -263,6 +258,35 @@ const Index = () => {
     if (game?.status !== "finished" || !game.winner_id) return null;
     return players.find((p) => p.id === game.winner_id);
   }, [game?.status, game?.winner_id, players]);
+
+  // Détecter si la fin de partie est due à l'anti-cheat
+  const antiCheatFinish = useMemo(() => {
+    if (game?.status !== "finished") return null;
+    // Chercher un event anticheat dans les events récents
+    const abortEvent = multiplayer.events.find(
+      (e) => e.event_type === "anticheat_abort"
+    );
+    const elimEvent = multiplayer.events.find(
+      (e) =>
+        e.event_type === "anticheat_elimination" &&
+        e.player_id === currentPlayer?.id
+    );
+    if (abortEvent) {
+      return {
+        isCheater: elimEvent?.player_id === currentPlayer?.id,
+        violationType: (abortEvent as { data?: { violation_type?: string } }).data?.violation_type,
+        details: (abortEvent as { data?: { details?: string } }).data?.details,
+      };
+    }
+    if (elimEvent) {
+      return {
+        isCheater: true,
+        violationType: (elimEvent as { data?: { violation_type?: string } }).data?.violation_type,
+        details: (elimEvent as { data?: { details?: string } }).data?.details,
+      };
+    }
+    return null;
+  }, [game?.status, multiplayer.events, currentPlayer?.id]);
 
   const handleTutorialComplete = () => {
     localStorage.setItem("hasSeenTutorial", "true");
@@ -626,8 +650,30 @@ const Index = () => {
           </motion.div>
         )}
 
+        {/* ── Écran anti-triche (prioritaire sur Victory/Defeat) ── */}
+        {game?.status === "finished" &&
+          antiCheatFinish &&
+          currentPlayer?.role !== "spectator" && (
+            <motion.div
+              key="anticheat"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="relative z-50"
+            >
+              <CheaterDetectedScreen
+                isCheater={antiCheatFinish.isCheater}
+                violationType={antiCheatFinish.violationType}
+                details={antiCheatFinish.details}
+                onBackToMenu={handleLeaveGame}
+              />
+            </motion.div>
+          )}
+
+        {/* ── Écrans Victory / Defeat normaux ── */}
         {game?.status === "finished" &&
           winner &&
+          !antiCheatFinish &&
           currentPlayer?.role !== "spectator" && (
             <motion.div
               key="finished"
@@ -639,7 +685,6 @@ const Index = () => {
                 <VictoryScreen
                   winnerName={winner.player_name}
                   onBackToMenu={handleLeaveGame}
-                  onReplay={handleReplay}
                   stats={gameStats.stats}
                   playerRole={
                     currentPlayer?.role as "hunter" | "prey" | undefined
@@ -649,7 +694,6 @@ const Index = () => {
                 <DefeatScreen
                   winnerName={winner.player_name}
                   onBackToMenu={handleLeaveGame}
-                  onReplay={handleReplay}
                   stats={gameStats.stats}
                   playerRole={
                     currentPlayer?.role as "hunter" | "prey" | undefined

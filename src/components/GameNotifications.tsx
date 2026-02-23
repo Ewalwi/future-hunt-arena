@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, Bell, Shield, Target, X } from "lucide-react";
+import { AlertTriangle, Bell, Icon, Shield, Target, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 interface GameNotification {
@@ -88,7 +88,7 @@ const GameNotifications = ({
                 <div
                   className={`p-2 rounded-lg bg-background/50 ${config.iconClass}`}
                 >
-                  <Icon className="w-5 h-5" />
+                  {config.icon && <config.icon className="w-5 h-5" />}
                 </div>
 
                 <div className="flex-1">

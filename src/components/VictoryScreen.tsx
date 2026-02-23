@@ -1,14 +1,14 @@
 import { createParticleEffect, useFeedback } from "@/hooks/useFeedback";
 import type { GameStats } from "@/hooks/useGameStats";
-import { motion } from "framer-motion";
-import { Clock, Crown, MapPin, Target, Zap } from "lucide-react";
-import { useEffect } from "react";
+import { useGameBadges, RARITY_CONFIG } from "@/hooks/useGameBadges";
+import { motion, AnimatePresence } from "framer-motion";
+import { Clock, Crown, MapPin, Target, Zap, Shield, Trophy } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
 
 interface VictoryScreenProps {
   winnerName: string;
   onBackToMenu: () => void;
-  onReplay?: () => void;
   stats?: GameStats;
   playerRole?: "hunter" | "prey";
 }
@@ -16,17 +16,28 @@ interface VictoryScreenProps {
 const VictoryScreen = ({
   winnerName,
   onBackToMenu,
-  onReplay,
   stats,
   playerRole,
 }: VictoryScreenProps) => {
   const { trigger } = useFeedback();
+  const [badgesVisible, setBadgesVisible] = useState(false);
+
+  const badges = useGameBadges({
+    stats: stats ?? {
+      distanceTraveled: 0,
+      trapsUsed: 0,
+      trapsCaught: 0,
+      duration: 0,
+      capturesAttempted: 0,
+      capturesSuccessful: 0,
+      playersEliminated: 0,
+    },
+    playerRole,
+    isWinner: true,
+  });
 
   useEffect(() => {
-    // Déclencher le feedback de victoire
     trigger("victory", { volume: 0.7 });
-
-    // Effet de particules au centre
     const t = setTimeout(() => {
       createParticleEffect({
         x: window.innerWidth / 2,
@@ -35,14 +46,15 @@ const VictoryScreen = ({
         count: 50,
       });
     }, 300);
-
-    return () => clearTimeout(t);
+    const badgeTimer = setTimeout(() => setBadgesVisible(true), 1200);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(badgeTimer);
+    };
   }, [trigger]);
 
   const formatDistance = (meters: number) => {
-    if (meters > 1000) {
-      return `${(meters / 1000).toFixed(2)} km`;
-    }
+    if (meters > 1000) return `${(meters / 1000).toFixed(2)} km`;
     return `${Math.round(meters)} m`;
   };
 
@@ -53,142 +65,183 @@ const VictoryScreen = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background/90 backdrop-blur-sm p-4 sm:p-6 overflow-y-auto">
-      {/* Crown with glow */}
-      <motion.div
-        initial={{ scale: 0, rotate: -180 }}
-        animate={{ scale: 1, rotate: 0 }}
-        transition={{ delay: 0.2, type: "spring", stiffness: 100, damping: 15 }}
-        className="relative"
-      >
-        <div className="absolute inset-0 bg-yellow-400/30 blur-2xl rounded-full hidden sm:block" />
-        <Crown className="w-16 h-16 sm:w-24 sm:h-24 text-yellow-400 relative z-10 drop-shadow-lg" />
-      </motion.div>
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-start bg-background/95 backdrop-blur-sm overflow-y-auto">
+      {/* Scanline overlay */}
+      <div className="fixed inset-0 pointer-events-none z-10 opacity-[0.03] bg-[repeating-linear-gradient(0deg,transparent,transparent_2px,rgba(0,255,255,0.5)_2px,rgba(0,255,255,0.5)_4px)]" />
 
-      {/* Title */}
-      <motion.div
-        initial={{ y: -50, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.4 }}
-        className="text-center mt-4 sm:mt-6"
-      >
-        <h1 className="font-display text-4xl sm:text-5xl md:text-7xl text-gradient-neon">
-          VICTOIRE
-        </h1>
-        <p className="font-mono text-xs sm:text-sm md:text-lg text-muted-foreground mt-2">
-          <span className="text-primary neon-text">{winnerName}</span> a
-          remporté la partie !
-        </p>
-      </motion.div>
-
-      {/* Stats Grid */}
-      {stats && (
+      <div className="relative z-20 flex flex-col items-center w-full max-w-2xl px-4 pb-12 pt-8 sm:pt-12">
+        {/* Crown */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6 }}
-          className="mt-6 sm:mt-8 grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 w-full max-w-2xl"
+          initial={{ scale: 0, rotate: -180 }}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={{ delay: 0.2, type: "spring", stiffness: 100, damping: 15 }}
+          className="relative mb-2"
         >
-          {/* Duration */}
-          <motion.div
-            whileHover={{ scale: 1.02 }}
-            className="bg-card/50 border border-primary/30 rounded p-2 sm:p-4 glow-neon group hover:border-primary/80 transition-all"
-          >
-            <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-primary mb-1 group-hover:text-cyan-300 transition-colors" />
-            <div className="font-mono text-xs text-muted-foreground mb-1">
-              DURÉE
-            </div>
-            <div className="font-display text-sm sm:text-lg text-foreground">
-              {formatTime(stats.duration)}
-            </div>
-          </motion.div>
+          <div className="absolute inset-0 bg-yellow-400/40 blur-3xl rounded-full" />
+          <Crown className="w-20 h-20 sm:w-28 sm:h-28 text-yellow-400 relative z-10 drop-shadow-[0_0_20px_rgba(250,204,21,0.8)]" />
+        </motion.div>
 
-          {/* Distance */}
-          <motion.div
-            whileHover={{ scale: 1.02 }}
-            className="bg-card/50 border border-primary/30 rounded p-2 sm:p-4 glow-neon group hover:border-primary/80 transition-all"
-          >
-            <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-primary mb-1 group-hover:text-cyan-300 transition-colors" />
-            <div className="font-mono text-xs text-muted-foreground mb-1">
-              DISTANCE
-            </div>
-            <div className="font-display text-sm sm:text-lg text-foreground">
-              {formatDistance(stats.distanceTraveled)}
-            </div>
-          </motion.div>
+        {/* Title */}
+        <motion.div
+          initial={{ y: -40, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ delay: 0.4 }}
+          className="text-center mb-6 sm:mb-8"
+        >
+          <h1 className="font-display text-5xl sm:text-7xl text-gradient-neon tracking-wider mb-2">
+            VICTOIRE
+          </h1>
+          <p className="font-mono text-sm sm:text-base text-muted-foreground">
+            <span className="text-primary neon-text font-bold">{winnerName}</span>
+            {" "}a remporté la partie !
+          </p>
+        </motion.div>
 
-          {/* Traps Used / Captures */}
-          {playerRole === "prey" && (
+        {/* Stats Grid */}
+        {stats && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.6 }}
+            className="w-full grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mb-8"
+          >
+            <StatCard icon={<Clock className="w-4 h-4 text-primary" />} label="DURÉE" value={formatTime(stats.duration)} color="primary" />
+            <StatCard icon={<MapPin className="w-4 h-4 text-primary" />} label="DISTANCE" value={formatDistance(stats.distanceTraveled)} color="primary" />
+            {playerRole === "prey" && (
+              <>
+                <StatCard icon={<Zap className="w-4 h-4 text-emerald-400" />} label="PIÈGES POSÉS" value={String(stats.trapsUsed)} color="emerald" />
+                <StatCard icon={<Shield className="w-4 h-4 text-emerald-400" />} label="PIÈGES ACTIFS" value={String(stats.trapsCaught)} color="emerald" />
+              </>
+            )}
+            {playerRole === "hunter" && (
+              <>
+                <StatCard icon={<Target className="w-4 h-4 text-red-400" />} label="CAPTURES" value={String(stats.capturesSuccessful)} color="red" />
+                <StatCard icon={<Zap className="w-4 h-4 text-yellow-400" />} label="TENTATIVES" value={String(stats.capturesAttempted)} color="yellow" />
+              </>
+            )}
+          </motion.div>
+        )}
+
+        {/* Badges Section */}
+        <AnimatePresence>
+          {badgesVisible && badges.length > 0 && (
             <motion.div
-              whileHover={{ scale: 1.02 }}
-              className="bg-card/50 border border-emerald-400/30 rounded p-2 sm:p-4 glow-neon group hover:border-emerald-400/80 transition-all"
+              initial={{ opacity: 0, y: 30 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="w-full mb-8"
             >
-              <Zap className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400 mb-1 group-hover:text-emerald-300 transition-colors" />
-              <div className="font-mono text-xs text-muted-foreground mb-1">
-                PIÈGES
-              </div>
-              <div className="font-display text-sm sm:text-lg text-foreground">
-                {stats.trapsUsed}
+              {/* Section header */}
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.1 }}
+                className="flex items-center gap-3 mb-4"
+              >
+                <div className="h-px flex-1 bg-gradient-to-r from-transparent via-yellow-400/60 to-transparent" />
+                <div className="flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-yellow-400" />
+                  <span className="font-display text-sm text-yellow-400 tracking-widest">BADGES DÉBLOQUÉS</span>
+                </div>
+                <div className="h-px flex-1 bg-gradient-to-r from-transparent via-yellow-400/60 to-transparent" />
+              </motion.div>
+
+              {/* Badge grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
+                {badges.map((badge, index) => (
+                  <motion.div
+                    key={badge.id}
+                    initial={{ opacity: 0, x: -20, scale: 0.9 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    transition={{ delay: index * 0.12, type: "spring", stiffness: 200, damping: 20 }}
+                  >
+                    <BadgeCard badge={badge} />
+                  </motion.div>
+                ))}
               </div>
             </motion.div>
           )}
+        </AnimatePresence>
 
-          {playerRole === "hunter" && (
-            <>
-              <motion.div
-                whileHover={{ scale: 1.02 }}
-                className="bg-card/50 border border-accent/30 rounded p-2 sm:p-4 glow-neon group hover:border-accent/80 transition-all"
-              >
-                <Target className="w-4 h-4 sm:w-5 sm:h-5 text-accent mb-1 group-hover:text-red-300 transition-colors" />
-                <div className="font-mono text-xs text-muted-foreground mb-1">
-                  CAPTURES
-                </div>
-                <div className="font-display text-sm sm:text-lg text-foreground">
-                  {stats.capturesSuccessful}
-                </div>
-              </motion.div>
-
-              <motion.div
-                whileHover={{ scale: 1.02 }}
-                className="bg-card/50 border border-yellow-400/30 rounded p-2 sm:p-4 glow-neon group hover:border-yellow-400/80 transition-all"
-              >
-                <Zap className="w-4 h-4 sm:w-5 sm:h-5 text-yellow-400 mb-1 group-hover:text-yellow-300 transition-colors" />
-                <div className="font-mono text-xs text-muted-foreground mb-1">
-                  ÉLIMINATIONS
-                </div>
-                <div className="font-display text-lg text-foreground">
-                  {stats.playersEliminated}
-                </div>
-              </motion.div>
-            </>
-          )}
+        {/* Back button */}
+        <motion.div
+          initial={{ y: 40, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ delay: 0.9 }}
+          className="w-full sm:w-auto"
+        >
+          <Button
+            variant="neon"
+            size="lg"
+            onClick={onBackToMenu}
+            className="ripple btn-glow scale-interact w-full sm:w-auto min-w-[200px]"
+          >
+            RETOUR AU MENU
+          </Button>
         </motion.div>
+      </div>
+    </div>
+  );
+};
+
+// ─── Sub-components ───────────────────────────────────────────────────────────
+
+const StatCard = ({
+  icon,
+  label,
+  value,
+  color,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+  color: string;
+}) => (
+  <motion.div
+    whileHover={{ scale: 1.03 }}
+    className={`bg-card/60 border border-${color}-500/30 rounded-lg p-3 sm:p-4 hover:border-${color}-500/70 transition-all duration-300`}
+    style={{ boxShadow: `0 0 12px rgba(0,0,0,0.3)` }}
+  >
+    <div className="flex items-center gap-2 mb-1">{icon}</div>
+    <div className="font-mono text-[10px] text-muted-foreground tracking-widest mb-1">{label}</div>
+    <div className="font-display text-base sm:text-lg text-foreground">{value}</div>
+  </motion.div>
+);
+
+const BadgeCard = ({ badge }: { badge: ReturnType<typeof import("@/hooks/useGameBadges").useGameBadges>[number] }) => {
+  const rarity = RARITY_CONFIG[badge.rarity];
+  return (
+    <div
+      className={`relative flex items-center gap-3 p-3 sm:p-4 rounded-xl bg-card/70 border ${rarity.borderClass} ${rarity.glowClass} backdrop-blur-sm overflow-hidden transition-all duration-300 hover:scale-[1.02]`}
+    >
+      {/* Rarity shimmer */}
+      {badge.rarity === "legendary" && (
+        <motion.div
+          className="absolute inset-0 bg-gradient-to-r from-transparent via-yellow-400/10 to-transparent"
+          animate={{ x: ["-100%", "200%"] }}
+          transition={{ duration: 2.5, repeat: Infinity, ease: "linear", repeatDelay: 1 }}
+        />
       )}
 
-      {/* Buttons */}
-      <motion.div
-        initial={{ y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ delay: 0.8 }}
-        className="mt-8 sm:mt-12 flex flex-col sm:flex-row gap-2 sm:gap-4 w-full sm:w-auto px-4 sm:px-0"
-      >
-        <Button
-          variant="neon"
-          size="lg"
-          onClick={onBackToMenu}
-          className="ripple btn-glow scale-interact text-sm sm:text-base w-full sm:w-auto"
-        >
-          RETOUR AU MENU
-        </Button>
-        <Button
-          variant="cyber"
-          size="lg"
-          onClick={onReplay}
-          className="ripple btn-glow scale-interact text-sm sm:text-base w-full sm:w-auto"
-        >
-          🔄 REJOUER
-        </Button>
-      </motion.div>
+      {/* Icon */}
+      <div className="text-2xl sm:text-3xl flex-shrink-0 relative z-10">{badge.icon}</div>
+
+      {/* Info */}
+      <div className="flex-1 min-w-0 relative z-10">
+        <div className="flex items-center gap-2 mb-0.5">
+          <span className="font-display text-xs sm:text-sm text-foreground tracking-wide truncate">
+            {badge.name}
+          </span>
+          <span className={`font-mono text-[9px] sm:text-[10px] ${rarity.textClass} tracking-widest flex-shrink-0`}>
+            {rarity.label}
+          </span>
+        </div>
+        <p className="font-mono text-[10px] sm:text-xs text-muted-foreground leading-tight">
+          {badge.description}
+        </p>
+      </div>
+
+      {/* Rarity corner accent */}
+      <div className={`absolute top-0 right-0 w-8 h-8 rounded-bl-xl ${rarity.borderClass} border-b border-l opacity-60`} />
     </div>
   );
 };
