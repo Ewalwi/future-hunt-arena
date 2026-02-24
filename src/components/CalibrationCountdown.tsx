@@ -32,11 +32,11 @@ const CalibrationCountdown = ({
   // Request GPS permission on mount
   useEffect(() => {
     const initGPS = async () => {
-      console.log("🛰️ Requesting GPS permission for calibration...");
+      if (import.meta.env.DEV) console.log("🛰️ Requesting GPS permission for calibration...");
       const permission = await geo.requestPermission();
 
       if (permission === "granted") {
-        console.log("✅ GPS permission granted, starting calibration");
+        if (import.meta.env.DEV) console.log("✅ GPS permission granted, starting calibration");
         setGpsStatus("calibrating");
       } else {
         console.error("❌ GPS permission denied");
@@ -64,10 +64,12 @@ const CalibrationCountdown = ({
         Math.max(...accuracyReadings) - Math.min(...accuracyReadings) < 10;
 
       if (isStable) {
-        console.log(
-          "✅ GPS calibrated! Average accuracy:",
-          avgAccuracy.toFixed(1) + "m"
-        );
+        if (import.meta.env.DEV) {
+          console.log(
+            "✅ GPS calibrated! Average accuracy:",
+            avgAccuracy.toFixed(1) + "m"
+          );
+        }
         setGpsStatus("ready");
       }
     }

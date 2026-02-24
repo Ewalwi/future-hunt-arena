@@ -793,9 +793,11 @@ export const useMultiplayer = () => {
       if (error) throw error;
 
       // 2️⃣ Apply effect immediately to all hunters
-      console.log(
-        `🎯 Immediately applying ${trapType} effect to all hunters...`,
-      );
+      if (import.meta.env.DEV) {
+        console.log(
+          `🎯 Immediately applying ${trapType} effect to all hunters...`,
+        );
+      }
       const effectApplied = await applyTrapEffectToAllHunters(
         trapType,
         currentPlayer.id,
@@ -892,11 +894,9 @@ export const useMultiplayer = () => {
 
     // Don't re-subscribe if already subscribed to this game
     if (realtimeChannelRef.current) {
-      console.log("Already subscribed to game:", game.id);
-      return;
-    }
+      if (import.meta.env.DEV) console.log("Already subscribed to game:", game.id);
 
-    console.log("Setting up realtime for game:", game.id);
+    if (import.meta.env.DEV) console.log("Setting up realtime for game:", game.id);
 
     // Fetch initial state
     getInitialGameState(game.id).then((state) => {
@@ -955,7 +955,7 @@ export const useMultiplayer = () => {
         setTraps((prev) => [...prev, trap]);
       },
       onTrapTriggered: (trap) => {
-        console.log("🔔 Trap triggered (realtime update):", {
+        if (import.meta.env.DEV) console.log("🔔 Trap triggered (realtime update):", {
           trapId: trap.id.substring(0, 8),
           trapType: trap.trap_type,
         });
@@ -997,28 +997,33 @@ export const useMultiplayer = () => {
 
     // Cleanup
     return () => {
-      console.log("Cleaning up realtime");
+      if (import.meta.env.DEV) console.log("Cleaning up realtime");
       if (realtimeChannelRef.current) {
         unsubscribeFromGame(realtimeChannelRef.current);
         realtimeChannelRef.current = null;
       }
     };
+    }
   }, [game?.id]); // Only re-subscribe if game ID changes
 
   // Subscribe to trap effects for the whole game
   useEffect(() => {
     if (!game?.id) return;
 
-    console.log(
-      "📡 Setting up trap effects subscription for game:",
-      game.id.substring(0, 8),
-    );
+    if (import.meta.env.DEV) {
+      console.log(
+        "📡 Setting up trap effects subscription for game:",
+        game.id.substring(0, 8),
+      );
+    }
     // Fetch initial effects
     getActiveEffectsForGame(game.id).then((effects) => {
-      console.log("📦 Initial trap effects fetched:", {
-        count: effects.length,
-        effects,
-      });
+      if (import.meta.env.DEV) {
+        console.log("📦 Initial trap effects fetched:", {
+          count: effects.length,
+          effects,
+        });
+      }
       setActiveEffects(effects);
     });
 
@@ -1054,7 +1059,7 @@ export const useMultiplayer = () => {
 
     // Subscribe to timer if game is playing
     if (game?.status === "playing" && game?.id) {
-      console.log("Starting timer subscription for game:", game.id);
+      if (import.meta.env.DEV) console.log("Starting timer subscription for game:", game.id);
       timerUnsubscribeRef.current = subscribeToGameTimer(
         game.id,
         (state) => setTimerState(state),
@@ -1065,7 +1070,7 @@ export const useMultiplayer = () => {
     // Cleanup on unmount or status change
     return () => {
       if (timerUnsubscribeRef.current) {
-        console.log("Cleaning up timer subscription");
+        if (import.meta.env.DEV) console.log("Cleaning up timer subscription");
         timerUnsubscribeRef.current();
         timerUnsubscribeRef.current = null;
       }

@@ -59,7 +59,7 @@ export const useGeolocation = (
       options.enableHighAccuracy = true;
     }
 
-    console.log("📍 Starting GPS tracking with options:", options);
+    if (import.meta.env.DEV) console.log("📍 Starting GPS tracking with options:", options);
 
     const id = navigator.geolocation.watchPosition(
       (position) => {
@@ -141,7 +141,7 @@ export const useGeolocation = (
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
       setState((prev) => ({ ...prev, isTracking: false }));
-      console.log("📍 GPS tracking stopped");
+      if (import.meta.env.DEV) console.log("📍 GPS tracking stopped");
     }
   }, []);
 
@@ -197,7 +197,7 @@ export const useGeolocation = (
               permissionState: "granted",
             }));
 
-            console.log("✅ GPS permission granted");
+            if (import.meta.env.DEV) console.log("✅ GPS permission granted");
             startTracking();
             resolve();
           },
@@ -271,7 +271,7 @@ export const useGeolocation = (
   useEffect(() => {
     return () => {
       if (watchIdRef.current !== null) {
-        console.log("🧹 Cleaning up GPS watch on unmount");
+        if (import.meta.env.DEV) console.log("🧹 Cleaning up GPS watch on unmount");
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
       }

@@ -103,7 +103,7 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
     let mounted = true;
 
     // Sync activeEffects from multiplayer hook
-    if (mounted) {
+    if (mounted && import.meta.env.DEV) {
       console.log("🔄 Syncing effects from multiplayer:", {
         count: activeEffects.length,
         effects: activeEffects,
