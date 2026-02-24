@@ -61,8 +61,9 @@ export interface GameSettings {
   trapsEnabled: boolean;
 }
 
-// Get or create session ID
-const getSessionId = (): string => {
+// Get or create session ID — appelé UNE seule fois au niveau module,
+// pas dans le corps du hook (évite un accès localStorage à chaque render).
+const _getOrCreateSessionId = (): string => {
   let sessionId = localStorage.getItem("manhunt_session_id");
   if (!sessionId) {
     sessionId = uuidv4();
@@ -70,6 +71,7 @@ const getSessionId = (): string => {
   }
   return sessionId;
 };
+const SESSION_ID = _getOrCreateSessionId();
 
 export const useMultiplayer = () => {
   const [game, setGame] = useState<Game | null>(null);
@@ -82,7 +84,8 @@ export const useMultiplayer = () => {
   const [error, setError] = useState<string | null>(null);
   const [timerState, setTimerState] = useState<TimerState | null>(null);
 
-  const sessionId = getSessionId();
+  // SESSION_ID est stable (calculé une fois au niveau module)
+  const sessionId = SESSION_ID;
   const realtimeChannelRef = useRef<RealtimeChannel | null>(null);
   const timerUnsubscribeRef = useRef<(() => void) | null>(null);
   const heartbeatCleanupRef = useRef<(() => void) | null>(null);
@@ -95,7 +98,7 @@ export const useMultiplayer = () => {
         return;
       }
 
-      console.log("Attempting auto-rejoin to game:", savedSession.gameCode);
+      if (import.meta.env.DEV) console.log("Attempting auto-rejoin to game:", savedSession.gameCode);
       setLoading(true);
 
       try {
@@ -108,7 +111,7 @@ export const useMultiplayer = () => {
 
         if (gameError) throw gameError;
         if (!gameData) {
-          console.log("Game no longer exists");
+          if (import.meta.env.DEV) console.log("Game no longer exists");
           clearGameSession();
           return;
         }
@@ -122,7 +125,7 @@ export const useMultiplayer = () => {
 
         if (playerError) throw playerError;
         if (!playerData) {
-          console.log("Player no longer exists");
+          if (import.meta.env.DEV) console.log("Player no longer exists");
           clearGameSession();
           return;
         }
@@ -130,7 +133,7 @@ export const useMultiplayer = () => {
         // Restore game state
         setGame(gameData as Game);
         setCurrentPlayer(playerData as Player);
-        console.log("Auto-rejoined successfully!");
+        if (import.meta.env.DEV) console.log("Auto-rejoined successfully!");
 
         // Start heartbeat
         if (heartbeatCleanupRef.current) {
@@ -227,7 +230,7 @@ export const useMultiplayer = () => {
       }
       heartbeatCleanupRef.current = startSessionHeartbeat();
 
-      console.log("Game created:", code);
+      if (import.meta.env.DEV) console.log("Game created:", code);
       return code;
     } catch (err: any) {
       console.error("Error creating game:", err);
@@ -287,7 +290,7 @@ export const useMultiplayer = () => {
           joinedAt: Date.now(),
         });
 
-        console.log("Rejoined game:", code);
+        if (import.meta.env.DEV) console.log("Rejoined game:", code);
         return true;
       }
 
@@ -327,7 +330,7 @@ export const useMultiplayer = () => {
       }
       heartbeatCleanupRef.current = startSessionHeartbeat();
 
-      console.log("Joined game:", code);
+      if (import.meta.env.DEV) console.log("Joined game:", code);
       return true;
     } catch (err: any) {
       console.error("Error joining game:", err);
@@ -352,7 +355,7 @@ export const useMultiplayer = () => {
     }
 
     try {
-      console.log("Starting game with settings:", settings);
+      if (import.meta.env.DEV) console.log("Starting game with settings:", settings);
 
       // Get all players
       const { data: allPlayers, error: playersError } = await supabase
@@ -366,10 +369,15 @@ export const useMultiplayer = () => {
         return false;
       }
 
-      // Determine prey (preferring already selected, else random)
+      // Determine prey (preferring already selected, else random among non-spectators)
       let preyPlayer = allPlayers.find((p: any) => p.role === "prey");
       if (!preyPlayer) {
-        preyPlayer = allPlayers[Math.floor(Math.random() * allPlayers.length)];
+        const eligiblePlayers = allPlayers.filter((p: any) => p.role !== "spectator");
+        if (eligiblePlayers.length === 0) {
+          setError("Aucun joueur éligible (non-spectateur) pour être la proie");
+          return false;
+        }
+        preyPlayer = eligiblePlayers[Math.floor(Math.random() * eligiblePlayers.length)];
       }
 
       // Update prey role
@@ -380,12 +388,14 @@ export const useMultiplayer = () => {
 
       if (preyError) throw preyError;
 
-      // Update all other players to hunters
+      // Update all non-prey, non-spectator players to hunters
+      // Les spectateurs gardent leur rôle : ils n'ont pas à jouer activement.
       const { error: huntersError } = await supabase
         .from("game_players")
         .update({ role: "hunter" })
         .eq("game_id", game.id)
-        .neq("id", preyPlayer.id);
+        .neq("id", preyPlayer.id)
+        .neq("role", "spectator"); // ← NE PAS écraser le rôle spectateur
 
       if (huntersError) throw huntersError;
 
@@ -416,7 +426,7 @@ export const useMultiplayer = () => {
       // Update session status
       updateSessionStatus("playing");
 
-      console.log("Game started successfully");
+      if (import.meta.env.DEV) console.log("Game started successfully");
       return true;
     } catch (err: any) {
       console.error("Error starting game:", err);
@@ -454,10 +464,8 @@ export const useMultiplayer = () => {
       setTimerState(null);
       setActiveEffects([]);
 
-      // Clear session
       clearGameSession();
-
-      console.log("Left game");
+      if (import.meta.env.DEV) console.log("Left game");
     } catch (err: any) {
       console.error("Error leaving game:", err);
       setError(err.message || String(err));
@@ -465,32 +473,55 @@ export const useMultiplayer = () => {
   };
 
   /**
-   * Finish game
+   * Finish game.
+   *
+   * Si winnerId est fourni : ce joueur gagne, tous les autres sont éliminés.
+   * Si winnerId est null : la proie est cherchée parmi les joueurs vivants et
+   * déclarée vainqueur (temps écoulé = survie = victoire proie).
+   * Si aucune proie vivante n'est trouvée (anti-cheat abort pur) : nul.
    */
   const finishGame = useCallback(
     async (winnerId: string | null): Promise<boolean> => {
       if (!game?.id) return false;
 
       try {
+        // Résoudre le vainqueur réel si non fourni
+        let resolvedWinnerId = winnerId;
+        let finishMessage = "Partie terminée !";
+
+        if (!resolvedWinnerId) {
+          // Chercher la proie vivante (temps écoulé → proie gagne)
+          const livePrey = players.find(
+            (p) => p.role === "prey" && p.status === "alive",
+          );
+          if (livePrey) {
+            resolvedWinnerId = livePrey.id;
+            finishMessage = "⏱️ Temps écoulé ! La proie a survivé et remporte la victoire !";
+          } else {
+            finishMessage = "Partie annulée.";
+          }
+        }
+
         const { error: gameError } = await supabase
           .from("games")
-          .update({ status: "finished", winner_id: winnerId })
+          .update({ status: "finished", winner_id: resolvedWinnerId })
           .eq("id", game.id);
 
         if (gameError) throw gameError;
 
-        if (winnerId) {
+        if (resolvedWinnerId) {
           await supabase
             .from("game_players")
             .update({ status: "winner" })
-            .eq("id", winnerId);
+            .eq("id", resolvedWinnerId);
 
           await supabase
             .from("game_players")
             .update({ status: "eliminated" })
-            .neq("id", winnerId)
+            .neq("id", resolvedWinnerId)
             .eq("game_id", game.id);
         } else {
+          // Anti-cheat abort sans survivant
           await supabase
             .from("game_players")
             .update({ status: "eliminated" })
@@ -499,15 +530,14 @@ export const useMultiplayer = () => {
 
         await supabase.from("game_events").insert({
           game_id: game.id,
-          player_id: winnerId,
+          player_id: resolvedWinnerId,
           event_type: "game_finished",
-          message: winnerId ? "Partie terminée !" : "Temps écoulé",
+          message: finishMessage,
         });
 
-        // Update session status
         updateSessionStatus("finished");
 
-        console.log("Game finished");
+        if (import.meta.env.DEV) console.log("Game finished, winner:", resolvedWinnerId?.substring(0, 8) ?? "none");
         return true;
       } catch (err: any) {
         console.error("Error finishing game:", err);
@@ -515,7 +545,8 @@ export const useMultiplayer = () => {
         return false;
       }
     },
-    [game?.id],
+    // players inclus car on résout la proie vivante depuis l'état local
+    [game?.id, players],
   );
 
   // ============================================
@@ -561,7 +592,7 @@ export const useMultiplayer = () => {
           player_id: currentPlayer.id,
         });
 
-        console.log("Prey captured");
+        if (import.meta.env.DEV) console.log("Prey captured");
         return true;
       } catch (err: any) {
         console.error("Error capturing prey:", err);
@@ -619,10 +650,7 @@ export const useMultiplayer = () => {
           },
         });
 
-        console.log(
-          `👋 Player ${currentPlayer.player_name} eliminated.`,
-          { reason, source },
-        );
+        if (import.meta.env.DEV) console.log(`👋 Player ${currentPlayer.player_name} eliminated.`, { reason, source });
 
         // Terminer la partie selon le rôle éliminé
         if (currentPlayer.role === "prey") {
@@ -789,7 +817,7 @@ export const useMultiplayer = () => {
         player_id: currentPlayer.id,
       });
 
-      console.log("✅ Trap placed and effect applied:", trapType);
+      if (import.meta.env.DEV) console.log("✅ Trap placed:", trapType);
       return true;
     } catch (err: any) {
       console.error("Error placing trap:", err);
@@ -835,7 +863,7 @@ export const useMultiplayer = () => {
         updateSessionRole(role);
       }
 
-      console.log(" Role changed:", role);
+      if (import.meta.env.DEV) console.log("Role changed:", role);
       return true;
     } catch (err: any) {
       console.error("Error changing role:", err);
@@ -850,9 +878,8 @@ export const useMultiplayer = () => {
 
   useEffect(() => {
     if (!game?.id) {
-      // Cleanup if no game
       if (realtimeChannelRef.current) {
-        console.log("🔍 Cleaning up realtime (no game)");
+        if (import.meta.env.DEV) console.log("🔍 Cleaning up realtime (no game)");
         unsubscribeFromGame(realtimeChannelRef.current);
         realtimeChannelRef.current = null;
       }

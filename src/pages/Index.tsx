@@ -99,10 +99,12 @@ type GameState =
 
 const Index = () => {
   const [gameState, setGameState] = useState<GameState>("menu");
+  // Versionner la clé du tutoriel : si la version change, les anciens joueurs
+  // voient le tutoriel mis à jour une seule fois.
+  const TUTORIAL_VERSION = "v2";
+  const TUTORIAL_KEY = `hasSeenTutorial_${TUTORIAL_VERSION}`;
   const [showTutorial, setShowTutorial] = useState(() => {
-    // Afficher le tutoriel seulement si c'est la première fois
-    const hasSeenTutorial = localStorage.getItem("hasSeenTutorial");
-    return !hasSeenTutorial;
+    return !localStorage.getItem(TUTORIAL_KEY);
   });
   const [playerName, setPlayerName] = useState(generateRandomPlayerName());
   const [joinCode, setJoinCode] = useState("");
@@ -289,12 +291,12 @@ const Index = () => {
   }, [game?.status, multiplayer.events, currentPlayer?.id]);
 
   const handleTutorialComplete = () => {
-    localStorage.setItem("hasSeenTutorial", "true");
+    localStorage.setItem(TUTORIAL_KEY, "true");
     setShowTutorial(false);
   };
 
   const handleTutorialSkip = () => {
-    localStorage.setItem("hasSeenTutorial", "true");
+    localStorage.setItem(TUTORIAL_KEY, "true");
     setShowTutorial(false);
   };
 

@@ -213,7 +213,10 @@ const LiveGame = ({ onExit, gameStats }: LiveGameProps) => {
         case "trap_triggered":
           type = "warning";
           title = "Piège";
-          if (isPrey && currentPlayer) {
+          // C'est le CHASSEUR qui se fait piéger, pas la proie.
+          // recordTrapCaught() représente les pièges qui ont attrapé quelqu'un
+          // (stat de la PROIE), donc on l'incrémente côté chasseur piégé.
+          if (isHunter && currentPlayer) {
             try { gameStats?.recordTrapCaught(); } catch (_) { /* ignore */ }
           }
           break;

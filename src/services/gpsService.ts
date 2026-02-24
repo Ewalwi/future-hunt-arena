@@ -211,7 +211,7 @@ export const getGamePositions = async (
  * @param gameId - ID de la partie
  * @param hunterId - ID du joueur qui tente de capturer
  * @param hunterPosition - Position du joueur
- * @param captureRadius - Rayon de capture en mètres (défaut: 5m)
+ * @param captureRadius - Rayon de capture en mètres (défaut: 2m)
  * @returns Objet avec captured, preyId et distance
  */
 export const checkProximityCapture = async (
