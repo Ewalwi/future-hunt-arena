@@ -385,7 +385,7 @@ const CheaterDetectedScreen = ({
           </div>
         </motion.div>
 
-        {/* ── Bouton retour ─────────────────────────────────────────────────── */}
+        {/* ── Boutons d'action ──────────────────────────────────────────────── */}
         <AnimatePresence>
           {showButton && (
             <motion.div
@@ -393,7 +393,7 @@ const CheaterDetectedScreen = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ type: "spring", stiffness: 200, damping: 20 }}
-              className="w-full"
+              className="w-full space-y-3"
             >
               <Button
                 onClick={onBackToMenu}
@@ -402,6 +402,21 @@ const CheaterDetectedScreen = ({
               >
                 QUITTER LA PARTIE
               </Button>
+
+              {isCheater && (
+                <Button
+                  variant="ghost"
+                  className="w-full text-[10px] font-mono text-red-500/50 hover:text-red-400 transition-colors uppercase tracking-[0.2em]"
+                  onClick={() => {
+                    const email = "support@futurehunt.arena";
+                    const subject = `Contestation Anti-Cheat - ${violationType || "Inconnu"}`;
+                    const body = `Bonjour,\n\nJe souhaite contester la décision automatisée d'élimination.\nDétails techniques : ${details || "Aucun"}\nID Joueur : (automatique)\n\nMerci d'effectuer une revue humaine de cette sanction.`;
+                    window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+                  }}
+                >
+                  Contester la décision (Revue Humaine RGPD)
+                </Button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

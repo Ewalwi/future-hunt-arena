@@ -246,13 +246,7 @@ export const useGameBadges = ({ stats, playerRole, isWinner }: BadgeContext): Ba
       (a, b) => RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity),
     );
   }, [
-    stats.distanceTraveled,
-    stats.trapsUsed,
-    stats.trapsCaught,
-    stats.duration,
-    stats.capturesAttempted,
-    stats.capturesSuccessful,
-    stats.playersEliminated,
+    stats,
     playerRole,
     isWinner,
   ]);

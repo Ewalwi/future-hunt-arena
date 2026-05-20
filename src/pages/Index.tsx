@@ -1,4 +1,4 @@
-﻿import BackgroundMusic from "@/components/BackgroundMusic";
+import BackgroundMusic from "@/components/BackgroundMusic";
 import CalibrationCountdown from "@/components/CalibrationCountdown";
 import CheaterDetectedScreen from "@/components/CheaterDetectedScreen";
 import DefeatScreen from "@/components/DefeatScreen";
@@ -6,6 +6,7 @@ import GameLobby from "@/components/GameLobby";
 import GameSettingsDialog, {
   GameSettings,
 } from "@/components/GameSettingsDialog";
+import LegalConsent from "@/components/LegalConsent";
 import LiveGame from "@/components/LiveGame";
 import NetworkIndicator from "@/components/NetworkIndicator";
 import GameTutorial from "@/components/tutorial/GameTutorial";
@@ -302,6 +303,8 @@ const Index = () => {
 
   return (
     <div className="min-h-screen relative overflow-hidden">
+      {/* Legal Consent 2026 */}
+      <LegalConsent onAccept={() => toast.success("Consentement enregistré")} />
       {/* Network Indicator */}
       <NetworkIndicator position="top-right" showOnlyWhenPoor={false} />
       {/* Tutorial */}
