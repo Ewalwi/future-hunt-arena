@@ -1,0 +1,16 @@
+ALTER FUNCTION public.anonymize_on_finish() SET search_path = public;
+ALTER FUNCTION public.calculate_distance(double precision, double precision, double precision, double precision) SET search_path = public;
+ALTER FUNCTION public.check_game_timeout() SET search_path = public;
+ALTER FUNCTION public.check_trap_triggers() SET search_path = public;
+ALTER FUNCTION public.check_traps_enabled_before_insert() SET search_path = public;
+ALTER FUNCTION public.cleanup_expired_trap_effects() SET search_path = public;
+ALTER FUNCTION public.create_dynamic_team(uuid, character varying, character varying, character varying, uuid) SET search_path = public;
+ALTER FUNCTION public.generate_game_code() SET search_path = public;
+ALTER FUNCTION public.get_available_teams(uuid, character varying) SET search_path = public;
+ALTER FUNCTION public.get_my_session_id() SET search_path = public;
+ALTER FUNCTION public.get_team_stats(uuid) SET search_path = public;
+ALTER FUNCTION public.transform_prey_to_hunter(uuid, uuid) SET search_path = public;
+ALTER FUNCTION public.update_trap_effects_updated_at() SET search_path = public;
+ALTER FUNCTION public.update_trap_status() SET search_path = public;
+ALTER FUNCTION public.update_updated_at() SET search_path = public;
+ALTER FUNCTION public.update_updated_at_column() SET search_path = public;
