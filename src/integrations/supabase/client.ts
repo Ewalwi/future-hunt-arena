@@ -15,3 +15,46 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     autoRefreshToken: true,
   }
 });
+
+/**
+ * Renvoie un identifiant de session stable et vérifiable côté serveur.
+ *
+ * Utilise l'authentification anonyme Supabase (auth.uid()) pour que les
+ * policies RLS puissent réellement vérifier "qui" fait une requête
+ * (ex: un joueur ne peut modifier que sa propre ligne dans game_players).
+ *
+ * Si l'authentification anonyme n'est pas activée côté projet Supabase
+ * (Dashboard > Authentication > Settings > "Allow anonymous sign-ins"),
+ * on retombe automatiquement sur un UUID local persistant, pour que le
+ * jeu continue de fonctionner (avec une sécurité par joueur dégradée)
+ * en attendant que le paramètre soit activé.
+ */
+export const getOrCreateSessionId = async (): Promise<string> => {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.user?.id) {
+      return session.user.id;
+    }
+
+    const { data, error } = await supabase.auth.signInAnonymously();
+    if (error) throw error;
+    if (data.session?.user?.id) {
+      return data.session.user.id;
+    }
+    throw new Error("Anonymous sign-in returned no session");
+  } catch (error) {
+    console.warn(
+      "⚠️ Auth anonyme Supabase indisponible (active 'Allow anonymous sign-ins' " +
+      "dans Authentication > Settings pour une sécurité par joueur complète). " +
+      "Repli sur un identifiant local.",
+      error,
+    );
+    const FALLBACK_KEY = "manhunt_session_id";
+    let fallback = localStorage.getItem(FALLBACK_KEY);
+    if (!fallback) {
+      fallback = crypto.randomUUID();
+      localStorage.setItem(FALLBACK_KEY, fallback);
+    }
+    return fallback;
+  }
+};
