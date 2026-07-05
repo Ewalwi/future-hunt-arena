@@ -1,4 +1,4 @@
-﻿/* eslint-disable react-hooks/exhaustive-deps */
+/* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Multiplayer Hook - Refactored
@@ -7,7 +7,7 @@
  * Optimized for performance and reliability
  */
 
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, getOrCreateSessionId as getOrCreateAuthSessionId } from "@/integrations/supabase/client";
 import {
   clearGameSession,
   getSavedGameSession,
@@ -61,8 +61,11 @@ export interface GameSettings {
   trapsEnabled: boolean;
 }
 
-// Get or create session ID — appelé UNE seule fois au niveau module,
-// pas dans le corps du hook (évite un accès localStorage à chaque render).
+// Get or create a LOCAL fallback session ID — utilisé uniquement comme
+// valeur immédiate au tout premier rendu, avant que l'identifiant
+// d'authentification anonyme Supabase (auth.uid()) ne soit disponible.
+// Appelé UNE seule fois au niveau module, pas dans le corps du hook
+// (évite un accès localStorage à chaque render).
 const _getOrCreateSessionId = (): string => {
   let sessionId = localStorage.getItem("manhunt_session_id");
   if (!sessionId) {
@@ -84,11 +87,32 @@ export const useMultiplayer = () => {
   const [error, setError] = useState<string | null>(null);
   const [timerState, setTimerState] = useState<TimerState | null>(null);
 
-  // SESSION_ID est stable (calculé une fois au niveau module)
-  const sessionId = SESSION_ID;
+  // sessionId démarre avec le fallback local (affichage/actions immédiats dès
+  // le premier rendu), puis est remplacé par l'identifiant d'authentification
+  // anonyme Supabase (auth.uid()) dès qu'il est disponible (généralement en
+  // quelques dizaines de ms). C'est cet identifiant qui doit être utilisé
+  // partout : les policies RLS côté serveur vérifient désormais réellement
+  // "qui" fait chaque requête via cette valeur.
+  const [sessionId, setSessionId] = useState<string>(SESSION_ID);
   const realtimeChannelRef = useRef<RealtimeChannel | null>(null);
   const timerUnsubscribeRef = useRef<(() => void) | null>(null);
   const heartbeatCleanupRef = useRef<(() => void) | null>(null);
+
+  // Upgrade vers un identifiant vérifiable (auth anonyme Supabase) dès que
+  // possible. Si l'auth anonyme n'est pas activée côté projet, on reste sur
+  // le fallback local (le jeu continue de fonctionner, juste avec une
+  // sécurité par joueur dégradée le temps d'activer le paramètre).
+  useEffect(() => {
+    let cancelled = false;
+    getOrCreateAuthSessionId().then((id) => {
+      if (!cancelled && id && id !== sessionId) {
+        setSessionId(id);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Auto-rejoin on mount if there's a saved session
   useEffect(() => {
@@ -496,7 +520,7 @@ export const useMultiplayer = () => {
           );
           if (livePrey) {
             resolvedWinnerId = livePrey.id;
-            finishMessage = "⏱️ Temps écoulé ! La proie a survivé et remporte la victoire !";
+            finishMessage = "⏱️ Temps écoulé ! La proie a survécu et remporte la victoire !";
           } else {
             finishMessage = "Partie annulée.";
           }
