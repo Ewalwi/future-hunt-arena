@@ -629,9 +629,6 @@ export const useMultiplayer = () => {
 
   /**
    * Eliminate the current player (e.g., for cheating or technical issues)
-   */
-  /**
-   * Eliminate the current player (e.g., for cheating or technical issues)
    *
    * @param reason Human-readable explanation shown to everyone
    * @param source optional source tag – when set to "anticheat" the
@@ -916,10 +913,6 @@ export const useMultiplayer = () => {
       return;
     }
 
-    // Don't re-subscribe if already subscribed to this game
-    if (realtimeChannelRef.current) {
-      if (import.meta.env.DEV) console.log("Already subscribed to game:", game.id);
-
     if (import.meta.env.DEV) console.log("Setting up realtime for game:", game.id);
 
     // Fetch initial state
@@ -1027,7 +1020,6 @@ export const useMultiplayer = () => {
         realtimeChannelRef.current = null;
       }
     };
-    }
   }, [game?.id]); // Only re-subscribe if game ID changes
 
   // Subscribe to trap effects for the whole game
